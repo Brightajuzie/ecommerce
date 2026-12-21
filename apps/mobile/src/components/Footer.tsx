@@ -65,7 +65,7 @@ export function Footer() {
     <View style={styles.container}>
       <View style={styles.inner}>
         <Image
-          source={theme.logoUrl ? { uri: theme.logoUrl } : require("../../assets/logo-green.png")}
+          source={theme.logoUrl ? { uri: theme.logoUrl } : require("../../assets/logo-red.png")}
           style={styles.logo}
           resizeMode="contain"
         />
@@ -77,6 +77,9 @@ export function Footer() {
               <Text style={styles.link}>{link.label}</Text>
             </Pressable>
           ))}
+          <Pressable onPress={() => navigation.navigate("Register", undefined)} hitSlop={8}>
+            <Text style={styles.link}>Become a Vendor</Text>
+          </Pressable>
         </View>
 
         <View style={styles.divider} />

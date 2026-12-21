@@ -1,139 +1,180 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  FlatList,
   Image,
-  type LayoutChangeEvent,
+  Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
-  Linking,
+  Platform,
   Pressable,
+  ScrollView,
+  StyleSheet,
   Text,
   View,
+  type ViewStyle,
 } from "react-native";
 import { useQuery } from "@tanstack/react-query";
 import type { SlideDto } from "@ikaystores/shared";
 import { SlidesApi } from "../api/endpoints";
 import { optimizedImageUrl } from "../utils/image";
 import { useTheme } from "../theme/ThemeContext";
-import { useThemedStyles } from "../theme/useThemedStyles";
 
-import { Skeleton } from "./SkeletonLoader";
+const AUTOPLAY_INTERVAL_MS = 5000;
+const SETTLE_MS = 140;
+const SIDE_MARGIN = 15;
+const GAP = 8;
+const MAX_SLIDE_WIDTH = 640;
+const SLIDE_ASPECT = 545 / 261;
 
-const AUTOPLAY_INTERVAL_MS = 4000;
+// react-native-web passes these through to CSS; native snaps via snapToOffsets.
+const webSnapContainer = (Platform.OS === "web" ? { scrollSnapType: "x mandatory" } : null) as ViewStyle | null;
+const webSnapItem = (Platform.OS === "web" ? { scrollSnapAlign: "center" } : null) as ViewStyle | null;
+
+/** Built-in brand slide, always first; admin-managed slides follow it. */
+function BrandSlide({ width }: { width: number }) {
+  const theme = useTheme();
+  // Everything scales off the 363pt-wide phone design.
+  const s = width / 363;
+  const line = { fontSize: 25.5 * s, lineHeight: 27.5 * s, fontWeight: "800" as const, letterSpacing: -0.6 * s };
+  return (
+    <View style={styles.fill}>
+      <Image source={require("../../assets/home/hero-basket.jpg")} style={styles.fill} resizeMode="cover" />
+      <View style={[styles.brandText, { left: 205 * s, top: 34 * s }]}>
+        <Text style={[line, { color: theme.primaryColor }]}>FRESH.</Text>
+        <Text style={[line, { color: "#383D42" }]}>EVERYDAY.</Text>
+        <Text style={[line, { color: theme.primaryColor }]}>$ave BIG.</Text>
+        <Text style={{ fontSize: 12 * s, lineHeight: 16 * s, marginTop: 11 * s, color: "#33373B" }}>
+          Same-Day Delivery.
+        </Text>
+      </View>
+    </View>
+  );
+}
 
 export function SlideCarousel() {
-  const theme = useTheme();
   const slidesQuery = useQuery({ queryKey: ["slides"], queryFn: SlidesApi.listActive });
-  const slides = slidesQuery.data ?? [];
-  const [slideWidth, setSlideWidth] = useState(0);
-  const [activeIndex, setActiveIndex] = useState(0);
-  const listRef = useRef<FlatList<SlideDto>>(null);
-  const styles = useThemedStyles((colors) => ({
-    wrapper: { marginBottom: 16, marginHorizontal: 16 },
-    slide: { height: 190, borderRadius: 16, overflow: "hidden" as const },
-    image: { width: "100%" as const, height: "100%" as const, backgroundColor: colors.border },
-    captionOverlay: {
-      position: "absolute" as const,
-      bottom: 0,
-      left: 0,
-      right: 0,
-      backgroundColor: "rgba(0,0,0,0.5)",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-    },
-    captionText: { color: "#fff", fontWeight: "700" as const, fontSize: 15 },
-    dotsRow: {
-      flexDirection: "row" as const,
-      justifyContent: "center" as const,
-      alignItems: "center" as const,
-      gap: 6,
-      marginTop: 10,
-    },
-    dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.border },
-    dotActive: { width: 18, backgroundColor: theme.primaryColor },
-  }));
+  const slides: (SlideDto | null)[] = [null, ...(slidesQuery.data ?? [])];
+  const count = slides.length;
+  const loops = count > 1;
+  // A copy of the last/first slide on either end keeps both neighbours
+  // peeking in and lets autoplay wrap without rewinding.
+  const items = loops ? [slides[count - 1], ...slides, slides[0]] : slides;
+
+  const [width, setWidth] = useState(0);
+  const slideWidth = Math.min(width - SIDE_MARGIN * 2, MAX_SLIDE_WIDTH);
+  const offsetFor = (i: number) => i * (slideWidth + GAP) - (width - slideWidth) / 2;
+
+  const scrollRef = useRef<ScrollView>(null);
+  const indexRef = useRef(1);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastInteraction = useRef(0);
 
   useEffect(() => {
-    if (slides.length < 2 || slideWidth === 0) return;
-    const timer = setInterval(() => {
-      setActiveIndex((current) => {
-        const next = (current + 1) % slides.length;
-        listRef.current?.scrollToOffset({ offset: next * slideWidth, animated: true });
-        return next;
-      });
-    }, AUTOPLAY_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [slides.length, slideWidth]);
-
-  const onWrapperLayout = (event: LayoutChangeEvent) => {
-    setSlideWidth(event.nativeEvent.layout.width);
-  };
-
-  if (slidesQuery.isLoading) {
-    return (
-      <View style={styles.wrapper}>
-        <Skeleton height={190} borderRadius={16} />
-      </View>
+    if (!loops || width === 0) return;
+    indexRef.current = 1;
+    const frame = requestAnimationFrame(() =>
+      scrollRef.current?.scrollTo({ x: offsetFor(1), animated: false }),
     );
-  }
+    const timer = setInterval(() => {
+      if (Date.now() - lastInteraction.current < AUTOPLAY_INTERVAL_MS) return;
+      scrollRef.current?.scrollTo({ x: offsetFor(indexRef.current + 1), animated: true });
+    }, AUTOPLAY_INTERVAL_MS);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearInterval(timer);
+      if (settleTimer.current) clearTimeout(settleTimer.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loops, count, width]);
 
-  if (slides.length === 0) {
-    return null;
-  }
-
-  const openSlideLink = (linkUrl: string | null) => {
-    if (linkUrl) {
-      Linking.openURL(linkUrl).catch(() => {});
-    }
+  // Debounced rather than onMomentumScrollEnd, which never fires on web.
+  const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!loops) return;
+    const x = event.nativeEvent.contentOffset.x;
+    if (settleTimer.current) clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      let index = Math.round((x + (width - slideWidth) / 2) / (slideWidth + GAP));
+      if (index <= 0) index = count;
+      else if (index > count) index = 1;
+      else {
+        indexRef.current = index;
+        return;
+      }
+      indexRef.current = index;
+      scrollRef.current?.scrollTo({ x: offsetFor(index), animated: false });
+    }, SETTLE_MS);
   };
 
-  const onMomentumScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (slideWidth === 0) return;
-    const index = Math.round(event.nativeEvent.contentOffset.x / slideWidth);
-    setActiveIndex(Math.max(0, Math.min(index, slides.length - 1)));
+  const markInteraction = () => {
+    lastInteraction.current = Date.now();
   };
 
   return (
-    <View style={styles.wrapper} onLayout={onWrapperLayout}>
-      {slideWidth > 0 && (
-        <>
-          <FlatList
-            ref={listRef}
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            data={slides}
-            keyExtractor={(item: SlideDto) => item.id}
-            snapToInterval={slideWidth}
-            decelerationRate="fast"
-            onMomentumScrollEnd={onMomentumScrollEnd}
-            renderItem={({ item }) => (
-              <Pressable
-                style={[styles.slide, { width: slideWidth }]}
-                onPress={() => openSlideLink(item.linkUrl)}
-                accessibilityRole="button"
-                accessibilityLabel={item.title || "Promotional banner"}
-              >
-                <Image source={{ uri: optimizedImageUrl(item.imageUrl, slideWidth * 2) }} style={styles.image} />
-                {item.title ? (
-                  <View style={styles.captionOverlay}>
-                    <Text style={styles.captionText} numberOfLines={2}>
-                      {item.title}
-                    </Text>
-                  </View>
-                ) : null}
-              </Pressable>
-            )}
-          />
-          {slides.length > 1 && (
-            <View style={styles.dotsRow} accessibilityLabel={`Slide ${activeIndex + 1} of ${slides.length}`}>
-              {slides.map((slide, index) => (
-                <View key={slide.id} style={[styles.dot, index === activeIndex && styles.dotActive]} />
-              ))}
-            </View>
-          )}
-        </>
+    <View style={styles.wrapper} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0 && (
+        <ScrollView
+          ref={scrollRef}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          snapToOffsets={loops ? items.map((_, i) => Math.max(0, offsetFor(i))) : undefined}
+          decelerationRate="fast"
+          scrollEventThrottle={16}
+          onScroll={onScroll}
+          onTouchStart={markInteraction}
+          onScrollBeginDrag={markInteraction}
+          style={webSnapContainer}
+          contentContainerStyle={[styles.content, !loops && styles.single]}
+        >
+          {items.map((slide, i) => (
+            <Pressable
+              key={i}
+              style={[styles.slide, webSnapItem, { width: slideWidth, height: slideWidth / SLIDE_ASPECT }]}
+              disabled={!slide?.linkUrl}
+              onPress={() => {
+                if (slide?.linkUrl) Linking.openURL(slide.linkUrl).catch(() => {});
+              }}
+              accessibilityLabel={slide ? slide.title || "Promotional banner" : "Fresh. Everyday. Save big."}
+            >
+              {slide ? (
+                <>
+                  <Image
+                    source={{ uri: optimizedImageUrl(slide.imageUrl, slideWidth * 2) }}
+                    style={styles.fill}
+                    resizeMode="cover"
+                  />
+                  {slide.title ? (
+                    <View style={styles.caption}>
+                      <Text style={styles.captionText} numberOfLines={2}>
+                        {slide.title}
+                      </Text>
+                    </View>
+                  ) : null}
+                </>
+              ) : (
+                <BrandSlide width={slideWidth} />
+              )}
+            </Pressable>
+          ))}
+        </ScrollView>
       )}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  wrapper: { marginTop: 15, width: "100%" },
+  content: { gap: GAP },
+  single: { flexGrow: 1, justifyContent: "center" },
+  slide: { borderRadius: 8, overflow: "hidden", backgroundColor: "#fff" },
+  fill: { width: "100%", height: "100%" },
+  brandText: { position: "absolute" },
+  caption: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  captionText: { color: "#fff", fontWeight: "700", fontSize: 14 },
+});

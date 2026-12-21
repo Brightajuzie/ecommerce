@@ -185,7 +185,7 @@ export function AdminUserFormScreen() {
           <Text style={styles.title}>Edit user</Text>
           <Pressable onPress={() => navigation.navigate("AdminTabs")} hitSlop={8}>
             <Image
-              source={require("../../../assets/logo-green.png")}
+              source={require("../../../assets/logo-red.png")}
               style={styles.logo}
               resizeMode="contain"
             />
@@ -212,7 +212,7 @@ export function AdminUserFormScreen() {
             here — this recreates "tap the logo to go home". */}
         <Pressable onPress={() => navigation.navigate("AdminTabs")} hitSlop={8}>
           <Image
-            source={require("../../../assets/logo-green.png")}
+            source={require("../../../assets/logo-red.png")}
             style={styles.logo}
             resizeMode="contain"
           />

@@ -14,3 +14,9 @@ export function formatBytes(bytes: number): string {
   const mb = kb / 1024;
   return `${mb.toFixed(mb < 10 ? 1 : 0)}MB`;
 }
+
+/** Formats a price for display, e.g. ("1200", "NGN") -> "₦1,200". */
+export function formatPrice(price: string | number, currency: string): string {
+  const amount = Number(price).toLocaleString();
+  return currency === "NGN" ? `₦${amount}` : `${currency} ${amount}`;
+}
