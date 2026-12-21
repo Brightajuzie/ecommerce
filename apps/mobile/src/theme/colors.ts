@@ -2,7 +2,7 @@
  * Semantic color tokens for light/dark mode. Every screen's StyleSheet
  * should pull colors from here (via useThemedStyles) instead of hardcoding
  * hex literals, so the whole app repaints consistently when the user
- * switches modes. Brand colors (primary/secondary — the green accents from
+ * switches modes. Brand colors (primary/secondary — the red accents from
  * admin-configurable AppSettings) live in ThemeContext, not here, since they
  * stay constant across both modes; these tokens are the neutral UI palette
  * that actually differs between light and dark.
@@ -77,7 +77,7 @@ export const lightColors: ThemeColors = {
   dangerSubtle: "#FEE2E2",
   infoSubtle: "#DBEAFE",
   overlay: "rgba(17, 24, 39, 0.5)",
-  placeholderBg: "#F0FDF4",
+  placeholderBg: "#F7F7F7",
   shadowOpacity: 0.05,
 };
 
@@ -100,6 +100,6 @@ export const darkColors: ThemeColors = {
   dangerSubtle: "#450A0A",
   infoSubtle: "#132A47",
   overlay: "rgba(0, 0, 0, 0.7)",
-  placeholderBg: "#132218",
+  placeholderBg: "#212823",
   shadowOpacity: 0.4,
 };

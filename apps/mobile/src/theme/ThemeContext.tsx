@@ -24,19 +24,30 @@ export interface Theme {
 }
 
 const DEFAULT_BRAND = {
-  primaryColor: "#15803D",
-  secondaryColor: "#65A30D",
-  accentColor: "#ECFDF5" as string | null,
+  primaryColor: "#DA262A",
+  secondaryColor: "#DA262A",
+  accentColor: "#FFE1E2" as string | null,
   logoUrl: null as string | null,
 };
 
+// Greens from before the red rebrand, still stored in existing AppSettings
+// rows. They're treated as "not customised" so the new brand applies without
+// a data change; any other colour picked in Store Settings is honoured.
+const LEGACY_GREENS = new Set(["#15803D", "#059669", "#65A30D", "#ECFDF5", "#F0FDF4"]);
+
+function brandColor<T extends string | null>(stored: T, fallback: T): T {
+  return stored && LEGACY_GREENS.has(stored.toUpperCase()) ? fallback : stored;
+}
+
 const THEME_MODE_STORAGE_KEY = "themeMode";
+/** Light unless the user picks dark or system in Profile. */
+const DEFAULT_MODE: ThemeModePreference = "light";
 
 const ThemeContext = createContext<Theme>({
   ...DEFAULT_BRAND,
   scheme: "light",
   colors: lightColors,
-  mode: "system",
+  mode: DEFAULT_MODE,
   setMode: () => {},
 });
 
@@ -47,14 +58,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     staleTime: 5 * 60_000,
   });
 
-  const [mode, setModeState] = useState<ThemeModePreference>("system");
+  const [mode, setModeState] = useState<ThemeModePreference>(DEFAULT_MODE);
   const [systemScheme, setSystemScheme] = useState<ColorScheme>(
     Appearance.getColorScheme() === "dark" ? "dark" : "light",
   );
 
-  // Load the persisted preference once on mount. Defaults to "system" (the
-  // synchronous Appearance read above) until this resolves, so there's no
-  // flash of the wrong scheme on cold start.
+  // Load the persisted preference once on mount. DEFAULT_MODE applies until
+  // this resolves, and for anyone who has never chosen a theme.
   useEffect(() => {
     secureStorage.getItem(THEME_MODE_STORAGE_KEY).then((stored) => {
       if (stored === "light" || stored === "dark" || stored === "system") {
@@ -79,9 +89,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const brand = settingsQuery.data
     ? {
-        primaryColor: settingsQuery.data.primaryColor,
-        secondaryColor: settingsQuery.data.secondaryColor,
-        accentColor: settingsQuery.data.accentColor,
+        primaryColor: brandColor(settingsQuery.data.primaryColor, DEFAULT_BRAND.primaryColor),
+        secondaryColor: brandColor(settingsQuery.data.secondaryColor, DEFAULT_BRAND.secondaryColor),
+        accentColor: brandColor(settingsQuery.data.accentColor, DEFAULT_BRAND.accentColor),
         logoUrl: settingsQuery.data.logoUrl,
       }
     : DEFAULT_BRAND;
@@ -92,9 +102,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       secondaryColor: brand.secondaryColor,
       // The admin-configured accent is a pale, near-white tint meant for
       // light chip/badge fills — it has no legible equivalent on a dark
-      // surface, so dark mode substitutes a fixed dark-green tint instead
+      // surface, so dark mode substitutes a fixed dark-red tint instead
       // of whatever pastel the admin picked, regardless of that setting.
-      accentColor: scheme === "dark" ? "#132A1C" : brand.accentColor,
+      accentColor: scheme === "dark" ? "#3A1618" : brand.accentColor,
       logoUrl: brand.logoUrl,
       scheme,
       colors: scheme === "dark" ? darkColors : lightColors,

@@ -1,5 +1,5 @@
-import { Platform } from "react-native";
-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { Platform, useWindowDimensions } from "react-native";
+import { createBottomTabNavigator, type BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { HomeScreen } from "../screens/buyer/HomeScreen";
@@ -10,7 +10,7 @@ import { CartApi } from "../api/endpoints";
 import { useAuthStore } from "../store/authStore";
 import { useGuestCartStore } from "../store/guestCartStore";
 import { useTheme } from "../theme/ThemeContext";
-import { ResponsiveTabBar } from "./ResponsiveTabBar";
+import { ResponsiveTabBar, WEB_NAV_BREAKPOINT } from "./ResponsiveTabBar";
 import type { BuyerTabParamList } from "./types";
 
 const Tab = createBottomTabNavigator<BuyerTabParamList>();
@@ -21,6 +21,14 @@ const TAB_ICONS: Record<keyof BuyerTabParamList, keyof typeof Ionicons.glyphMap>
   Orders: "receipt",
   Profile: "person",
 };
+
+// Home draws its own header (logo, search, alerts, account) on phone-sized
+// web, so the shared bar would just be a second logo stacked above it.
+function BuyerWebTabBar(props: BottomTabBarProps) {
+  const { width } = useWindowDimensions();
+  const onHome = props.state.routes[props.state.index].name === "Home";
+  return onHome && width < WEB_NAV_BREAKPOINT ? null : <ResponsiveTabBar {...props} />;
+}
 
 export function BuyerTabNavigator() {
   const theme = useTheme();
@@ -39,7 +47,7 @@ export function BuyerTabNavigator() {
 
   return (
     <Tab.Navigator
-      tabBar={Platform.OS === "web" ? (props) => <ResponsiveTabBar {...props} /> : undefined}
+      tabBar={Platform.OS === "web" ? (props) => <BuyerWebTabBar {...props} /> : undefined}
       screenOptions={({ route }) => ({
         headerShown: false,
         tabBarPosition: Platform.OS === "web" ? "top" : "bottom",

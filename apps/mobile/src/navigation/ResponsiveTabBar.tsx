@@ -8,7 +8,7 @@ import { useTheme } from "../theme/ThemeContext";
 import { useThemedStyles } from "../theme/useThemedStyles";
 import { PRIVACY_POLICY_URL, openLegalLink } from "../utils/legalLinks";
 
-const WEB_NAV_BREAKPOINT = 768;
+export const WEB_NAV_BREAKPOINT = 768;
 const BAR_HEIGHT = 60;
 
 export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBarProps) {
@@ -58,7 +58,7 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
       borderBottomWidth: 3,
       borderBottomColor: "transparent",
     },
-    navItemRowActive: { borderBottomColor: "#fff" },
+    navItemRowActive: { borderBottomColor: theme.primaryColor },
     navItemStack: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, padding: 10 },
     navItemBlock: {
       flexDirection: "row" as const,
@@ -116,7 +116,7 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
       paddingHorizontal: 12,
       paddingVertical: 6,
       borderRadius: 18,
-      backgroundColor: "rgba(255,255,255,0.18)",
+      backgroundColor: theme.primaryColor,
       marginLeft: 8,
     },
     roleSwitchText: {
@@ -158,22 +158,7 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
     setMenuOpen(false);
   };
 
-  // The bar itself is now solid brand-green (see styles.barWide/barNarrow),
-  // so items need light-on-dark colors here; the dropdown panel below stays
-  // white/dark-text since it floats over page content, not the green bar.
-  const INACTIVE_ON_BRAND = "rgba(255,255,255,0.75)";
-
   const items = state.routes.map((route, index) => {
-    const { options } = descriptors[route.key];
-    const label = typeof options.title === "string" ? options.title : route.name;
-    const isFocused = state.index === index;
-    const color = isFocused ? "#fff" : INACTIVE_ON_BRAND;
-    const icon = options.tabBarIcon?.({ focused: isFocused, color, size: 18 });
-    const badge = options.tabBarBadge;
-    return { route, index, label, isFocused, color, icon, badge };
-  });
-
-  const dropdownItems = state.routes.map((route, index) => {
     const { options } = descriptors[route.key];
     const label = typeof options.title === "string" ? options.title : route.name;
     const isFocused = state.index === index;
@@ -204,8 +189,8 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
       <View style={styles.iconWrap}>
         {item.icon}
         {item.badge !== undefined && (
-          <View style={[styles.badge, { backgroundColor: "#fff" }]}>
-            <Text style={[styles.badgeText, { color: theme.primaryColor }]}>{item.badge}</Text>
+          <View style={[styles.badge, { backgroundColor: theme.primaryColor }]}>
+            <Text style={styles.badgeText}>{item.badge}</Text>
           </View>
         )}
       </View>
@@ -227,7 +212,7 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
         <Image source={{ uri: theme.logoUrl }} style={styles.brandLogo} resizeMode="contain" />
       ) : (
         <Image
-          source={require("../../assets/logo-white.png")}
+          source={require("../../assets/logo-red.png")}
           style={styles.brandLogo}
           resizeMode="contain"
         />
@@ -237,7 +222,7 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
 
   if (isWide) {
     return (
-      <View style={[styles.barWide, { backgroundColor: theme.primaryColor }]}>
+      <View style={[styles.barWide, { backgroundColor: theme.colors.surface }]}>
         {Brand}
         <View style={styles.navItemsRow}>
           {items.map((item) => renderItem(item, "row"))}
@@ -248,8 +233,8 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
               accessibilityRole="link"
               accessibilityLabel="Privacy policy"
             >
-              <Ionicons name="shield-checkmark-outline" size={18} color={INACTIVE_ON_BRAND} />
-              <Text style={[styles.navItemText, { color: INACTIVE_ON_BRAND }]}>Privacy</Text>
+              <Ionicons name="shield-checkmark-outline" size={18} color={theme.colors.textMuted} />
+              <Text style={[styles.navItemText, { color: theme.colors.textMuted }]}>Privacy</Text>
             </Pressable>
           )}
           {isAdmin && (
@@ -271,7 +256,7 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
 
   return (
     <View style={styles.wrapperNarrow}>
-      <View style={[styles.barNarrow, { backgroundColor: theme.primaryColor }]}>
+      <View style={[styles.barNarrow, { backgroundColor: theme.colors.surface }]}>
         {Brand}
         <Pressable
           onPress={() => setMenuOpen((open) => !open)}
@@ -280,7 +265,7 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
           accessibilityRole="button"
           accessibilityLabel={menuOpen ? "Close menu" : "Open navigation menu"}
         >
-          <Ionicons name={menuOpen ? "close" : "menu"} size={26} color="#fff" />
+          <Ionicons name={menuOpen ? "close" : "menu"} size={26} color={theme.primaryColor} />
         </Pressable>
       </View>
       {menuOpen && (
@@ -301,7 +286,7 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
                 </Text>
               </Pressable>
             )}
-            {dropdownItems.map((item) => renderItem(item, "block"))}
+            {items.map((item) => renderItem(item, "block"))}
             {PRIVACY_POLICY_URL && (
               <Pressable
                 style={styles.navItemBlock}
