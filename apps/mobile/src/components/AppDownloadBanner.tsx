@@ -15,7 +15,7 @@ import { useThemedStyles } from "../theme/useThemedStyles";
 // extracting the compiled bundle and confirming it contains the Render URL
 // and zero occurrences of "localhost".
 const ANDROID_APK_URL =
-  "https://expo.dev/artifacts/eas/ak0goKzvvgeUcadoau_pjpYVtNzRyriVpaXk9uhDhZQ.apk";
+  "https://expo.dev/artifacts/eas/BF_kepBTW6fENPnQ1tScuVb7VJRYJaZ6e8X4FrIB7_o.apk";
 
 // No iOS build exists yet — real-device installs need an Apple Developer
 // Program membership for ad-hoc/TestFlight distribution, which this project
