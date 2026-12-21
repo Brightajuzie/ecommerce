@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { SettingsApi } from "../api/endpoints";
 import { useTheme } from "../theme/ThemeContext";
@@ -95,6 +96,7 @@ export function ServiceStrip() {
       backgroundColor: colors.surfaceAlt,
     },
     item: { flex: 1, alignItems: "center" as const },
+    icon: { height: 24, justifyContent: "center" as const },
     title: {
       marginTop: 7,
       fontSize: 12.5,
@@ -106,21 +108,21 @@ export function ServiceStrip() {
     body: { marginTop: 3, fontSize: 11.5, lineHeight: 15, color: colors.textMuted, textAlign: "center" as const },
   }));
 
-  const items: { icon: keyof typeof Ionicons.glyphMap; title: string; body: string }[] = [
-    { icon: "bicycle-outline", title: "Same-day delivery", body: "To your door" },
+  const items: { icon: ReactNode; title: string; body: string }[] = [
+    { icon: <MaterialCommunityIcons name="truck-outline" size={24} color={theme.primaryColor} />, title: "Same-day delivery", body: "To your door" },
     {
-      icon: "card-outline",
+      icon: <Ionicons name="card-outline" size={23} color={theme.primaryColor} />,
       title: "Pay your way",
       body: settingsQuery.data?.codEnabled ? "Card, transfer or on delivery" : "Card or transfer",
     },
-    { icon: "leaf-outline", title: "Freshness promise", body: "Easy returns" },
+    { icon: <Ionicons name="leaf-outline" size={22} color={theme.primaryColor} />, title: "Freshness promise", body: "Easy returns" },
   ];
 
   return (
     <View style={styles.strip}>
       {items.map((item) => (
         <View key={item.title} style={styles.item}>
-          <Ionicons name={item.icon} size={22} color={theme.primaryColor} />
+          <View style={styles.icon}>{item.icon}</View>
           <Text style={styles.title}>{item.title}</Text>
           <Text style={styles.body}>{item.body}</Text>
         </View>

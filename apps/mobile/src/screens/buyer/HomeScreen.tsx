@@ -782,7 +782,6 @@ export function HomeScreen() {
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
             <>
-              <SlideCarousel />
               {categoriesSection}
               <PromoCard onPress={openCatalogue} />
               <ServiceStrip />
@@ -794,6 +793,7 @@ export function HomeScreen() {
                   </View>
                 </>
               )}
+              <SlideCarousel />
               {trending.length > 0 && (
                 <>
                   {renderSectionHeader("Trending Local Finds", "See all", openCatalogue)}

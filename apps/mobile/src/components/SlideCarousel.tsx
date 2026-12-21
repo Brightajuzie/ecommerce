@@ -161,7 +161,7 @@ export function SlideCarousel() {
 }
 
 const styles = StyleSheet.create({
-  wrapper: { marginTop: 15, width: "100%" },
+  wrapper: { marginTop: 24, width: "100%" },
   content: { gap: GAP },
   single: { flexGrow: 1, justifyContent: "center" },
   slide: { borderRadius: 8, overflow: "hidden", backgroundColor: "#fff" },
