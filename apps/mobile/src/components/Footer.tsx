@@ -5,6 +5,7 @@ import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useTheme } from "../theme/ThemeContext";
 import { useThemedStyles } from "../theme/useThemedStyles";
+import { PRIVACY_POLICY_URL, openLegalLink } from "../utils/legalLinks";
 import type { BuyerStackParamList, BuyerTabParamList } from "../navigation/types";
 
 const MAX_CONTENT_WIDTH = 1200;
@@ -16,6 +17,7 @@ type FooterNavigationProp = CompositeNavigationProp<
 
 const LINKS: { label: string; to: keyof BuyerTabParamList }[] = [
   { label: "Home", to: "Home" },
+  { label: "Categories", to: "Categories" },
   { label: "Cart", to: "Cart" },
   { label: "My Orders", to: "Orders" },
   { label: "Profile", to: "Profile" },
@@ -24,9 +26,10 @@ const LINKS: { label: string; to: keyof BuyerTabParamList }[] = [
 /**
  * Simple site footer for the buyer storefront — only links to screens that
  * actually exist in the app (no About/Contact/Terms pages yet, so those
- * aren't invented here). Shown at the bottom of Home's scrollable content.
+ * aren't invented here). Shown at the bottom of Home's scrollable content;
+ * extraBottomSpace keeps the last line clear of anything floating over it.
  */
-export function Footer() {
+export function Footer({ extraBottomSpace = 0 }: { extraBottomSpace?: number }) {
   const navigation = useNavigation<FooterNavigationProp>();
   const theme = useTheme();
   const styles = useThemedStyles((colors) => ({
@@ -35,9 +38,8 @@ export function Footer() {
       borderTopColor: colors.border,
       backgroundColor: colors.surfaceAlt,
       paddingTop: 28,
-      paddingBottom: 28,
       paddingHorizontal: 16,
-      marginTop: 8,
+      marginTop: 24,
     },
     inner: {
       width: "100%" as const,
@@ -62,7 +64,7 @@ export function Footer() {
   const year = new Date().getFullYear();
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingBottom: 28 + extraBottomSpace }]}>
       <View style={styles.inner}>
         <Image
           source={theme.logoUrl ? { uri: theme.logoUrl } : require("../../assets/logo-red.png")}
@@ -80,6 +82,11 @@ export function Footer() {
           <Pressable onPress={() => navigation.navigate("Register", undefined)} hitSlop={8}>
             <Text style={styles.link}>Become a Vendor</Text>
           </Pressable>
+          {PRIVACY_POLICY_URL && (
+            <Pressable onPress={() => openLegalLink(PRIVACY_POLICY_URL)} hitSlop={8} accessibilityRole="link">
+              <Text style={styles.link}>Privacy Policy</Text>
+            </Pressable>
+          )}
         </View>
 
         <View style={styles.divider} />

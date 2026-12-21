@@ -24,7 +24,9 @@ export type BuyerStackParamList = {
 };
 
 export type BuyerTabParamList = {
-  Home: undefined;
+  // categoryId opens Home already filtered to that category.
+  Home: { categoryId?: string } | undefined;
+  Categories: undefined;
   Cart: undefined;
   Orders: undefined;
   Profile: undefined;

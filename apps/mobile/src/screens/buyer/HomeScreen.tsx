@@ -13,8 +13,15 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
-import { useNavigation, type CompositeNavigationProp } from "@react-navigation/native";
+import { StatusBar } from "expo-status-bar";
+import { Ionicons } from "@expo/vector-icons";
+import {
+  useIsFocused,
+  useNavigation,
+  useRoute,
+  type CompositeNavigationProp,
+  type RouteProp,
+} from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,8 +29,10 @@ import type { CategoryDto, ProductDto } from "@ikaystores/shared";
 import { UserRole } from "@ikaystores/shared";
 import { CartApi, ProductsApi, CategoriesApi, NotificationsApi } from "../../api/endpoints";
 import { AppDownloadBanner } from "../../components/AppDownloadBanner";
-import { CategoryArt } from "../../components/CategoryArt";
+import { CategoryTile } from "../../components/CategoryTile";
+import { DeliveryLocation } from "../../components/DeliveryLocation";
 import { Footer } from "../../components/Footer";
+import { PromoCard, ServiceStrip } from "../../components/HomePromos";
 import { ProductCardSkeleton } from "../../components/SkeletonLoader";
 import { SlideCarousel } from "../../components/SlideCarousel";
 import { WEB_NAV_BREAKPOINT } from "../../navigation/ResponsiveTabBar";
@@ -45,10 +54,15 @@ type HomeNavigationProp = CompositeNavigationProp<
 
 const LOW_STOCK_THRESHOLD = 5;
 const TRENDING_COUNT = 10;
+const DEAL_ROWS = 3;
+const RESTOCK_COUNT = 10;
 const MAX_CONTENT_WIDTH = 1200;
 const PRODUCTS_PAGE_SIZE = 24;
 const SIDE_MARGIN = 15;
+const GRID_GAP = 12;
 const NOTICE_MS = 3500;
+// Long-lasting staples offered in the "Restock your kitchen" row.
+const PANTRY = /rice|grain|bean|garri|flour|oil|spice|canned/i;
 
 function columnsForWidth(width: number): number {
   if (width >= 1200) return 5;
@@ -59,6 +73,8 @@ function columnsForWidth(width: number): number {
 
 export function HomeScreen() {
   const navigation = useNavigation<HomeNavigationProp>();
+  const route = useRoute<RouteProp<BuyerTabParamList, "Home">>();
+  const isFocused = useIsFocused();
   const queryClient = useQueryClient();
   const theme = useTheme();
   const user = useAuthStore((s) => s.user);
@@ -69,8 +85,8 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const numColumns = columnsForWidth(windowWidth);
-  // Wide web keeps the shared nav bar (logo, tabs, cart) above this screen;
-  // phone-sized web hides it, so Home supplies those pieces itself.
+  // Wide web has the shared nav bar (logo, tabs, cart) above this screen;
+  // phones have a bottom bar, so Home supplies the logo and cart itself.
   const hasTopNav = Platform.OS === "web" && windowWidth >= WEB_NAV_BREAKPOINT;
   const isPhoneWeb = Platform.OS === "web" && !hasTopNav;
 
@@ -102,23 +118,29 @@ export function HomeScreen() {
     return () => clearTimeout(timer);
   }, [notice]);
 
+  // Set when a category is picked on the Categories tab. Cleared once
+  // applied so picking the same one again still registers as a change.
+  const requestedCategoryId = route.params?.categoryId;
+  useEffect(() => {
+    if (!requestedCategoryId) return;
+    setSearch("");
+    setDebouncedSearch("");
+    setCatalogueMode(false);
+    setCategoryId(requestedCategoryId);
+    navigation.setParams({ categoryId: undefined });
+  }, [requestedCategoryId, navigation]);
+
   const isAdmin =
     user?.role === UserRole.ADMIN ||
     user?.role === UserRole.SUPER_ADMIN ||
     user?.role === UserRole.EDITOR;
   const isVendor = user?.role === UserRole.VENDOR;
 
-  const styles = useThemedStyles((colors, { scheme, primaryColor, accentColor }) => {
-    const cardShadow = {
-      shadowColor: "#000",
-      shadowOpacity: scheme === "dark" ? 0.4 : 0.1,
-      shadowRadius: 3,
-      shadowOffset: { width: 0, height: 1 },
-      elevation: 2,
-    };
-    const canvas = scheme === "dark" ? colors.background : "#EEEFF1";
+  const styles = useThemedStyles((colors, { scheme, primaryColor }) => {
+    // The brand colour is too bright for a full-width dark-mode header.
+    const headerColor = scheme === "dark" ? "#7E1D20" : primaryColor;
     return {
-      container: { flex: 1, backgroundColor: canvas },
+      container: { flex: 1, backgroundColor: scheme === "dark" ? colors.background : colors.surface },
       adminBar: {
         flexDirection: "row" as const,
         alignItems: "center" as const,
@@ -140,52 +162,82 @@ export function HomeScreen() {
         backgroundColor: primaryColor,
       },
       adminBarButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" as const },
-      header: { backgroundColor: colors.surface, zIndex: 10, ...cardShadow },
+      header: {
+        backgroundColor: headerColor,
+        zIndex: 10,
+        borderBottomLeftRadius: 22,
+        borderBottomRightRadius: 22,
+        paddingBottom: 14,
+      },
       headerInner: {
         width: "100%" as const,
         maxWidth: MAX_CONTENT_WIDTH,
         alignSelf: "center" as const,
-        flexDirection: "row" as const,
-        alignItems: "center" as const,
-        height: 56,
         paddingHorizontal: SIDE_MARGIN,
+        paddingTop: 10,
+        gap: 11,
       },
-      logo: { width: 53, height: 39, marginRight: 15 },
+      headerInnerWide: { flexDirection: "row" as const, alignItems: "center" as const, gap: 24, paddingTop: 14 },
+      headerTop: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
+      headerSpacer: { flex: 1 },
+      logo: { width: 62, height: 42 },
+      // An uploaded logo can be any colour, so it sits on white.
+      logoCustom: { backgroundColor: "#fff", borderRadius: 8 },
       searchBar: {
-        flex: 1,
         flexDirection: "row" as const,
         alignItems: "center" as const,
-        gap: 8,
-        height: 35,
-        borderRadius: 18,
-        paddingHorizontal: 13,
-        backgroundColor: scheme === "dark" ? colors.surfaceAlt : "#EEEFF1",
+        gap: 10,
+        height: 46,
+        borderRadius: 13,
+        paddingHorizontal: 14,
+        backgroundColor: colors.surface,
       },
+      searchBarWide: { flex: 1 },
       searchInput: {
         flex: 1,
         minWidth: 0,
-        height: 35,
-        fontSize: 12.5,
+        height: 46,
+        // Below 16px iOS Safari zooms the page when the field is focused.
+        fontSize: Platform.OS === "web" ? 16 : 15,
         color: colors.text,
         padding: 0,
-        // The pill is the field; hide the browser's box around the inner input.
+        // The white field is the control; hide the browser's box around the inner input.
         ...(Platform.OS === "web" ? { outlineWidth: 0 } : null),
       },
-      headerIcon: { marginLeft: 13 },
+      headerIcon: {
+        width: 42,
+        height: 42,
+        borderRadius: 12,
+        alignItems: "center" as const,
+        justifyContent: "center" as const,
+      },
+      headerCart: { backgroundColor: "rgba(255,255,255,0.18)" },
+      headerBadge: {
+        position: "absolute" as const,
+        top: 2,
+        right: 1,
+        minWidth: 17,
+        height: 17,
+        borderRadius: 9,
+        paddingHorizontal: 4,
+        alignItems: "center" as const,
+        justifyContent: "center" as const,
+        backgroundColor: "#fff",
+      },
+      headerBadgeText: { fontSize: 10, lineHeight: 13, fontWeight: "800" as const, color: headerColor },
       notificationDot: {
         position: "absolute" as const,
-        top: 1,
-        right: 2,
-        width: 8,
-        height: 8,
-        borderRadius: 4,
-        backgroundColor: primaryColor,
-        borderWidth: 1,
-        borderColor: colors.surface,
+        top: 9,
+        right: 10,
+        width: 9,
+        height: 9,
+        borderRadius: 5,
+        backgroundColor: "#fff",
+        borderWidth: 1.5,
+        borderColor: headerColor,
       },
       list: { flex: 1 },
       listContent: {
-        paddingBottom: 24,
         width: "100%" as const,
         maxWidth: MAX_CONTENT_WIDTH,
         alignSelf: "center" as const,
@@ -196,91 +248,79 @@ export function HomeScreen() {
         justifyContent: "space-between" as const,
         gap: 10,
         paddingHorizontal: SIDE_MARGIN,
-        marginTop: 21,
-        marginBottom: 9,
+        marginTop: 24,
+        marginBottom: 12,
       },
       sectionTitle: {
         flexShrink: 1,
-        fontSize: 16,
-        lineHeight: 20,
-        fontWeight: "700" as const,
-        letterSpacing: -0.1,
+        fontSize: 19,
+        lineHeight: 24,
+        fontWeight: "800" as const,
+        letterSpacing: -0.3,
         color: colors.text,
       },
-      sectionLink: { fontSize: 11.5, lineHeight: 16, color: colors.text },
-      row: { paddingHorizontal: SIDE_MARGIN, paddingBottom: 5, gap: 8 },
-      rowWrapped: { flexDirection: "row" as const, flexWrap: "wrap" as const },
-      categoryTile: {
-        width: 83,
-        height: 112,
-        borderRadius: 8,
-        alignItems: "center" as const,
-        paddingTop: 10,
-        // Illustrations are on white, so tiles stay white in dark mode too.
-        backgroundColor: "#fff",
-        borderWidth: 1,
-        borderColor: "#fff",
-        ...cardShadow,
-      },
-      categoryTileActive: { borderColor: primaryColor },
-      categoryLabel: {
-        marginTop: 5,
-        paddingHorizontal: 3,
-        fontSize: 12,
-        lineHeight: 15,
-        fontWeight: "600" as const,
-        color: "#111111",
-        textAlign: "center" as const,
-      },
+      sectionLink: { fontSize: 13.5, lineHeight: 18, fontWeight: "700" as const, color: primaryColor },
+      row: { paddingHorizontal: SIDE_MARGIN, gap: 10 },
+      rowWrapped: { flexDirection: "row" as const, flexWrap: "wrap" as const, rowGap: 16 },
       pressed: { opacity: 0.7 },
-      card: { backgroundColor: colors.surface, borderRadius: 8, padding: 7, ...cardShadow },
-      rowCard: { width: 125 },
-      gridRow: { paddingHorizontal: SIDE_MARGIN, gap: 8, marginBottom: 8 },
+      card: {
+        backgroundColor: colors.surface,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: colors.border,
+        padding: 10,
+      },
+      rowCard: { width: 160 },
+      gridRow: { paddingHorizontal: SIDE_MARGIN, gap: GRID_GAP, marginBottom: GRID_GAP },
+      grid: {
+        flexDirection: "row" as const,
+        flexWrap: "wrap" as const,
+        paddingHorizontal: SIDE_MARGIN,
+        gap: GRID_GAP,
+      },
       cardImage: {
         width: "100%" as const,
-        aspectRatio: 166 / 120,
-        borderRadius: 4,
+        aspectRatio: 1.15,
+        borderRadius: 10,
         backgroundColor: colors.placeholderBg,
       },
-      cardTitle: { marginTop: 5, minHeight: 30, fontSize: 12, lineHeight: 15, color: colors.text },
+      cardTitle: {
+        marginTop: 9,
+        minHeight: 36,
+        fontSize: 14,
+        lineHeight: 18,
+        fontWeight: "600" as const,
+        color: colors.text,
+      },
+      cardMeta: { marginTop: 2, minHeight: 17, fontSize: 12, lineHeight: 17, color: colors.textMuted },
       cardFooter: {
         flexDirection: "row" as const,
         alignItems: "center" as const,
         justifyContent: "space-between" as const,
         gap: 4,
-        marginTop: 3,
+        minHeight: 40,
+        marginTop: 5,
       },
-      cardPrice: { flexShrink: 1, fontSize: 13, fontWeight: "700" as const, color: colors.text },
+      cardPrice: { flexShrink: 1, fontSize: 15, fontWeight: "800" as const, color: colors.text },
       addButton: {
-        flexDirection: "row" as const,
+        width: 40,
+        height: 40,
+        borderRadius: 11,
         alignItems: "center" as const,
         justifyContent: "center" as const,
-        gap: 4,
-        height: 19,
-        paddingLeft: 6,
-        paddingRight: 4,
-        borderRadius: 5,
-        borderWidth: 1,
-        borderColor: primaryColor + "80",
-        backgroundColor: accentColor ?? colors.dangerSubtle,
+        backgroundColor: primaryColor,
       },
-      addButtonText: {
-        fontSize: 9.5,
-        lineHeight: 13,
-        fontWeight: "600" as const,
-        color: scheme === "dark" ? "#fff" : primaryColor,
-      },
-      soldOut: { fontSize: 9.5, fontWeight: "600" as const, color: colors.textMuted },
+      soldOut: { fontSize: 11.5, fontWeight: "600" as const, color: colors.textMuted },
       stockBadge: {
         position: "absolute" as const,
-        top: 11,
-        left: 11,
+        top: 16,
+        left: 16,
         paddingHorizontal: 5,
         paddingVertical: 2,
         borderRadius: 4,
         backgroundColor: primaryColor,
       },
-      stockBadgeText: { color: "#fff", fontSize: 9, fontWeight: "700" as const },
+      stockBadgeText: { color: "#fff", fontSize: 10, fontWeight: "700" as const },
       loadingMore: { marginVertical: 20 },
       skeletonRow: { flexDirection: "row" as const, flexWrap: "wrap" as const, paddingHorizontal: 10 },
       empty: { alignItems: "center" as const, marginVertical: 50, marginHorizontal: 24, gap: 12 },
@@ -291,7 +331,7 @@ export function HomeScreen() {
         position: "absolute" as const,
         left: 0,
         right: 0,
-        bottom: insets.bottom + 16,
+        bottom: 14,
         alignItems: "center" as const,
         gap: 8,
       },
@@ -403,15 +443,26 @@ export function HomeScreen() {
       .filter((section) => section.items.length > 0);
   }, [products, categories]);
 
-  const trending = useMemo(
-    () => products.filter((p) => p.stock > 0).slice(0, TRENDING_COUNT),
-    [products],
-  );
+  // No product appears in more than one of these rows. Restock picks before
+  // trending because only pantry items qualify for it.
+  const { deals, trending, restock } = useMemo(() => {
+    const inStock = products.filter((p) => p.stock > 0);
+    const dealCount = numColumns * DEAL_ROWS;
+    const rest = inStock.slice(dealCount);
+    const pantryIds = new Set(categories.filter((c) => PANTRY.test(c.name)).map((c) => c.id));
+    const restock = rest.filter((p) => pantryIds.has(p.categoryId)).slice(0, RESTOCK_COUNT);
+    return {
+      deals: inStock.slice(0, dealCount),
+      trending: rest.filter((p) => !restock.includes(p)).slice(0, TRENDING_COUNT),
+      restock,
+    };
+  }, [products, categories, numColumns]);
 
   // Same query key/cache as CartScreen and the nav badge.
   const cartQuery = useQuery({ queryKey: ["cart"], queryFn: CartApi.get, enabled: !!user });
   const cartItems = user ? (cartQuery.data?.items ?? []) : guestItems;
   const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
+  const showCartPill = isPhoneWeb && cartCount > 0;
 
   const addToCart = useMutation({
     mutationFn: (product: ProductDto) => CartApi.addItem({ productId: product.id, quantity: 1 }),
@@ -449,39 +500,26 @@ export function HomeScreen() {
     </View>
   );
 
-  const categoryTiles = categories.map((item: CategoryDto) => {
-    const active = categoryId === item.id;
-    return (
-      <Pressable
-        key={item.id}
-        onPress={() => {
-          setCatalogueMode(false);
-          setCategoryId(active ? undefined : item.id);
-        }}
-        style={({ pressed }) => [
-          styles.categoryTile,
-          active && styles.categoryTileActive,
-          pressed && styles.pressed,
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel={item.name}
-        accessibilityState={{ selected: active }}
-      >
-        <CategoryArt name={item.name} size={60} />
-        <Text numberOfLines={2} style={styles.categoryLabel}>
-          {item.name.replace(/ Foods$/, "")}
-        </Text>
-      </Pressable>
-    );
-  });
+  const categoryTiles = categories.map((item: CategoryDto, i) => (
+    <CategoryTile
+      key={item.id}
+      category={item}
+      index={i}
+      active={categoryId === item.id}
+      onPress={() => {
+        setCatalogueMode(false);
+        setCategoryId(categoryId === item.id ? undefined : item.id);
+      }}
+    />
+  ));
 
   // Rendered inside both lists' ListHeaderComponent so it scrolls away with
   // the content — only the logo/search header stays pinned.
   const categoriesSection = categories.length > 0 && (
     <>
       {renderSectionHeader(
-        "Categories",
-        showAllCategories ? "Show Less" : "View All Categories",
+        "Shop by category",
+        showAllCategories ? "Show less" : "See all",
         () => setShowAllCategories((open) => !open),
       )}
       {showAllCategories ? (
@@ -509,6 +547,11 @@ export function HomeScreen() {
       <Text numberOfLines={2} style={styles.cardTitle}>
         {item.title.trim()}
       </Text>
+      {/* Some listings store a bare number ("0.5"), which means nothing
+          without its unit. */}
+      <Text numberOfLines={1} style={styles.cardMeta}>
+        {item.weight && /[a-z]/i.test(item.weight) ? item.weight : (item.brand ?? "")}
+      </Text>
       <View style={styles.cardFooter}>
         <Text style={styles.cardPrice} numberOfLines={1}>
           {formatPrice(item.price, item.currency)}
@@ -524,8 +567,7 @@ export function HomeScreen() {
             accessibilityRole="button"
             accessibilityLabel={`Add ${item.title.trim()} to cart`}
           >
-            <Text style={styles.addButtonText}>Add</Text>
-            <Ionicons name="add-circle" size={14} color={theme.primaryColor} />
+            <Ionicons name="add" size={24} color="#fff" />
           </Pressable>
         ) : (
           <Text style={styles.soldOut}>Sold out</Text>
@@ -541,7 +583,7 @@ export function HomeScreen() {
       keyExtractor={(item) => item.id}
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.row}
-      renderItem={({ item }) => renderProductCard(item, styles.rowCard, 330)}
+      renderItem={({ item }) => renderProductCard(item, styles.rowCard, 400)}
     />
   );
 
@@ -559,7 +601,8 @@ export function HomeScreen() {
       {productsQuery.isFetchingNextPage && (
         <ActivityIndicator style={styles.loadingMore} color={theme.primaryColor} />
       )}
-      <Footer />
+      {!isFiltering && <AppDownloadBanner />}
+      <Footer extraBottomSpace={showCartPill ? 48 : 0} />
     </>
   );
 
@@ -586,10 +629,51 @@ export function HomeScreen() {
 
   // Fixed column width (rather than flex) so a short last row doesn't stretch.
   const gridCardWidth =
-    (Math.min(windowWidth, MAX_CONTENT_WIDTH) - SIDE_MARGIN * 2 - 8 * (numColumns - 1)) / numColumns;
+    (Math.min(windowWidth, MAX_CONTENT_WIDTH) - SIDE_MARGIN * 2 - GRID_GAP * (numColumns - 1)) / numColumns;
+
+  const unreadCount = unreadNotificationsQuery.data ?? 0;
+  const headerIcons = (
+    <>
+      {/* Guests have no notifications until they have an account. */}
+      <Pressable
+        style={styles.headerIcon}
+        onPress={() => (user ? navigation.navigate("Notifications") : navigation.navigate("Login"))}
+        accessibilityRole="button"
+        accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
+      >
+        <Ionicons name="notifications-outline" size={24} color="#fff" />
+        {unreadCount > 0 && <View style={styles.notificationDot} />}
+      </Pressable>
+      <Pressable
+        style={styles.headerIcon}
+        onPress={() => navigation.navigate("Profile")}
+        accessibilityRole="button"
+        accessibilityLabel="Account"
+      >
+        <Ionicons name="person-outline" size={23} color="#fff" />
+      </Pressable>
+      {!hasTopNav && (
+        <Pressable
+          style={[styles.headerIcon, styles.headerCart]}
+          onPress={() => navigation.navigate("Cart")}
+          accessibilityRole="button"
+          accessibilityLabel={`Cart, ${cartCount} items`}
+        >
+          <Ionicons name="cart-outline" size={24} color="#fff" />
+          {cartCount > 0 && (
+            <View style={styles.headerBadge}>
+              <Text style={styles.headerBadgeText}>{cartCount}</Text>
+            </View>
+          )}
+        </Pressable>
+      )}
+    </>
+  );
 
   return (
     <View style={styles.container}>
+      {/* Light icons over the red header; App's own bar applies elsewhere. */}
+      {isFocused && <StatusBar style="light" />}
       <View style={[styles.header, { paddingTop: insets.top }]}>
         {/* Shown when staff browse the live storefront, with a one-tap way
             back to their dashboard. */}
@@ -610,29 +694,35 @@ export function HomeScreen() {
             </Pressable>
           </View>
         )}
-        <View style={styles.headerInner}>
+        <View style={[styles.headerInner, hasTopNav && styles.headerInnerWide]}>
           {!hasTopNav && (
-            <Pressable onPress={clearFilters} accessibilityRole="button" accessibilityLabel="Ikaystores Home">
-              <Image
-                source={theme.logoUrl ? { uri: theme.logoUrl } : require("../../../assets/logo-red.png")}
-                style={styles.logo}
-                resizeMode="contain"
-              />
-            </Pressable>
+            <View style={styles.headerTop}>
+              <Pressable onPress={clearFilters} accessibilityRole="button" accessibilityLabel="Ikaystores Home">
+                <Image
+                  source={theme.logoUrl ? { uri: theme.logoUrl } : require("../../../assets/logo-white.png")}
+                  style={[styles.logo, theme.logoUrl ? styles.logoCustom : null]}
+                  resizeMode="contain"
+                />
+              </Pressable>
+              <View style={styles.headerSpacer} />
+              {headerIcons}
+            </View>
           )}
-          <View style={styles.searchBar}>
+          <DeliveryLocation onSignIn={() => navigation.navigate("Login")} onError={setNotice} />
+          <View style={[styles.searchBar, hasTopNav && styles.searchBarWide]}>
             <Pressable onPress={submitSearch} hitSlop={8} accessibilityRole="button" accessibilityLabel="Search">
-              <Ionicons name="search-outline" size={18} color={theme.colors.textMuted} />
+              <Ionicons name="search-outline" size={20} color={theme.colors.textSecondary} />
             </Pressable>
             <TextInput
               ref={searchInputRef}
               style={styles.searchInput}
-              placeholder="Search for fresh groceries..."
+              placeholder="Search rice, beans, palm oil..."
               placeholderTextColor={theme.colors.textMuted}
               value={search}
               onChangeText={setSearch}
               returnKeyType="search"
               onSubmitEditing={submitSearch}
+              accessibilityLabel="Search products"
             />
             {search.length > 0 && (
               <Pressable
@@ -644,30 +734,11 @@ export function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Clear search"
               >
-                <Ionicons name="close-circle" size={17} color={theme.colors.textFaint} />
+                <Ionicons name="close-circle" size={18} color={theme.colors.textFaint} />
               </Pressable>
             )}
           </View>
-          {/* Guests have no notifications until they have an account. */}
-          <Pressable
-            style={styles.headerIcon}
-            onPress={() => (user ? navigation.navigate("Notifications") : navigation.navigate("Login"))}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel="Notifications"
-          >
-            <Ionicons name="notifications-outline" size={23} color={theme.primaryColor} />
-            {(unreadNotificationsQuery.data ?? 0) > 0 && <View style={styles.notificationDot} />}
-          </Pressable>
-          <Pressable
-            style={styles.headerIcon}
-            onPress={() => navigation.navigate("Profile")}
-            hitSlop={6}
-            accessibilityRole="button"
-            accessibilityLabel="Account"
-          >
-            <MaterialCommunityIcons name="account-circle-outline" size={26} color={theme.primaryColor} />
-          </Pressable>
+          {hasTopNav && <View style={styles.headerTop}>{headerIcons}</View>}
         </View>
       </View>
 
@@ -711,21 +782,36 @@ export function HomeScreen() {
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
             <>
-              <SlideCarousel />
               {categoriesSection}
+              <PromoCard onPress={openCatalogue} />
+              <ServiceStrip />
+              {deals.length > 0 && (
+                <>
+                  {renderSectionHeader("Today's deals", "See all", openCatalogue)}
+                  <View style={styles.grid}>
+                    {deals.map((item) => renderProductCard(item, { width: gridCardWidth }, 500))}
+                  </View>
+                </>
+              )}
+              <SlideCarousel />
               {trending.length > 0 && (
                 <>
-                  {renderSectionHeader("Trending Local Finds", "View All Categories", openCatalogue)}
+                  {renderSectionHeader("Trending Local Finds", "See all", openCatalogue)}
                   {renderProductRow(trending)}
                 </>
               )}
-              <AppDownloadBanner />
+              {restock.length > 0 && (
+                <>
+                  {renderSectionHeader("Restock your kitchen", "See all", openCatalogue)}
+                  {renderProductRow(restock)}
+                </>
+              )}
             </>
           }
           refreshControl={refreshControl}
           renderItem={({ item: section }) => (
             <>
-              {renderSectionHeader(section.category.name, "See All", () => setCategoryId(section.category.id))}
+              {renderSectionHeader(section.category.name, "See all", () => setCategoryId(section.category.id))}
               {renderProductRow(section.items)}
             </>
           )}
@@ -745,8 +831,7 @@ export function HomeScreen() {
             <Text style={styles.noticeText}>{notice}</Text>
           </View>
         )}
-        {/* Phone web has no tab bar here, so this is the way to the cart. */}
-        {isPhoneWeb && cartCount > 0 && (
+        {showCartPill && (
           <Pressable
             style={styles.cartPill}
             onPress={() => navigation.navigate("Cart")}

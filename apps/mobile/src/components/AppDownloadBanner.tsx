@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { Image, Linking, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { useEffect, useState } from "react";
+import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { secureStorage } from "../store/secureStorage";
 import { useTheme } from "../theme/ThemeContext";
 import { useThemedStyles } from "../theme/useThemedStyles";
 
@@ -21,43 +22,50 @@ const ANDROID_APK_URL =
 // doesn't have configured. Flip this once an IPA/TestFlight link exists.
 const IOS_APP_URL: string | null = null;
 
+const DISMISSED_KEY = "ikaystores.appBannerDismissed";
+
 export function AppDownloadBanner() {
   const theme = useTheme();
   // Shown inline because Alert.alert is a no-op on web, the only platform
   // this banner renders on.
   const [notice, setNotice] = useState<string | null>(null);
-  const { width } = useWindowDimensions();
-  const bleeds = width < 768;
+  // "Get app" reveals the Android/iOS buttons.
+  const [showStores, setShowStores] = useState(false);
+  // Starts hidden until storage says otherwise, so it never flashes up for
+  // someone who already closed it.
+  const [dismissed, setDismissed] = useState(true);
+  useEffect(() => {
+    secureStorage
+      .getItem(DISMISSED_KEY)
+      .then((stored) => setDismissed(stored === "1"))
+      .catch(() => setDismissed(false));
+  }, []);
 
-  const styles = useThemedStyles((colors) => ({
+  const styles = useThemedStyles((colors, { accentColor, primaryColor }) => ({
     wrapper: {
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
       borderRadius: 14,
       paddingHorizontal: 16,
       paddingVertical: 15,
       marginHorizontal: 15,
-      marginTop: 10,
-      marginBottom: 16,
-      shadowColor: "#000",
-      shadowOpacity: 0.08,
-      shadowRadius: 4,
-      shadowOffset: { width: 0, height: 1 },
+      marginTop: 24,
     },
-    // On phones the card runs off the right edge of the screen.
-    wrapperBleed: { marginRight: 0, borderTopRightRadius: 0, borderBottomRightRadius: 0 },
     headerRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 11 },
-    logoTile: {
-      width: 38,
-      height: 38,
-      borderRadius: 6,
+    iconTile: {
+      width: 42,
+      height: 42,
+      borderRadius: 10,
       alignItems: "center" as const,
       justifyContent: "center" as const,
+      backgroundColor: accentColor ?? colors.dangerSubtle,
     },
-    logo: { width: 30, height: 23 },
     textBlock: { flex: 1 },
-    title: { fontSize: 15.5, lineHeight: 20, fontWeight: "700" as const, letterSpacing: -0.2, color: colors.text },
-    subtitle: { fontSize: 11, lineHeight: 15, color: colors.textSecondary },
-    buttonRow: { flexDirection: "row" as const, gap: 10, marginTop: 9 },
+    title: { fontSize: 14.5, lineHeight: 19, fontWeight: "700" as const, color: colors.text },
+    subtitle: { fontSize: 12.5, lineHeight: 17, color: colors.textMuted },
+    getApp: { fontSize: 14, fontWeight: "700" as const, color: primaryColor },
+    buttonRow: { flexDirection: "row" as const, gap: 10, marginTop: 12 },
     button: {
       width: 114,
       height: 46,
@@ -72,7 +80,7 @@ export function AppDownloadBanner() {
     buttonLabel: { fontSize: 13.5, lineHeight: 16, color: "#fff", fontWeight: "700" as const },
   }));
 
-  if (Platform.OS !== "web") {
+  if (Platform.OS !== "web" || dismissed) {
     return null;
   }
 
@@ -89,44 +97,65 @@ export function AppDownloadBanner() {
   };
 
   return (
-    <View style={[styles.wrapper, bleeds && styles.wrapperBleed]}>
+    <View style={styles.wrapper}>
       <View style={styles.headerRow}>
-        <View style={[styles.logoTile, { backgroundColor: theme.primaryColor }]}>
-          <Image source={require("../../assets/logo-white.png")} style={styles.logo} resizeMode="contain" />
+        <View style={styles.iconTile}>
+          <Ionicons name="phone-portrait-outline" size={22} color={theme.primaryColor} />
         </View>
         <View style={styles.textBlock}>
-          <Text style={styles.title}>Shop faster on the ikaystores App</Text>
+          <Text style={styles.title}>Get the Ikay app</Text>
           <Text style={styles.subtitle}>
-            {notice ?? "Faster browsing, biometric login, and order tracking."}
+            {notice ?? "Faster checkout and live order tracking"}
           </Text>
         </View>
-      </View>
-      <View style={styles.buttonRow}>
         <Pressable
-          style={[styles.button, { backgroundColor: theme.primaryColor }]}
-          onPress={() => openLink(ANDROID_APK_URL)}
+          onPress={() => setShowStores((open) => !open)}
+          hitSlop={12}
           accessibilityRole="button"
-          accessibilityLabel="Download for Android"
+          accessibilityState={{ expanded: showStores }}
         >
-          <Ionicons name="logo-android" size={20} color="#fff" />
-          <View>
-            <Text style={styles.buttonCaption}>Download for</Text>
-            <Text style={styles.buttonLabel}>Android</Text>
-          </View>
+          <Text style={styles.getApp}>Get app</Text>
         </Pressable>
         <Pressable
-          style={[styles.button, styles.buttonIos]}
-          onPress={handleIosPress}
+          onPress={() => {
+            setDismissed(true);
+            secureStorage.setItem(DISMISSED_KEY, "1").catch(() => {});
+          }}
+          hitSlop={12}
           accessibilityRole="button"
-          accessibilityLabel="Download for iOS"
+          accessibilityLabel="Dismiss app banner"
         >
-          <Ionicons name="logo-apple" size={20} color="#fff" />
-          <View>
-            <Text style={styles.buttonCaption}>Download for</Text>
-            <Text style={styles.buttonLabel}>iOS</Text>
-          </View>
+          <Ionicons name="close" size={20} color={theme.colors.textMuted} />
         </Pressable>
       </View>
+      {showStores && (
+        <View style={styles.buttonRow}>
+          <Pressable
+            style={[styles.button, { backgroundColor: theme.primaryColor }]}
+            onPress={() => openLink(ANDROID_APK_URL)}
+            accessibilityRole="button"
+            accessibilityLabel="Download for Android"
+          >
+            <Ionicons name="logo-android" size={20} color="#fff" />
+            <View>
+              <Text style={styles.buttonCaption}>Download for</Text>
+              <Text style={styles.buttonLabel}>Android</Text>
+            </View>
+          </Pressable>
+          <Pressable
+            style={[styles.button, styles.buttonIos]}
+            onPress={handleIosPress}
+            accessibilityRole="button"
+            accessibilityLabel="Download for iOS"
+          >
+            <Ionicons name="logo-apple" size={20} color="#fff" />
+            <View>
+              <Text style={styles.buttonCaption}>Download for</Text>
+              <Text style={styles.buttonLabel}>iOS</Text>
+            </View>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
