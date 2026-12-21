@@ -1,6 +1,7 @@
-import { useState } from "react";
-import { Image, Linking, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { useEffect, useState } from "react";
+import { Image, Linking, Platform, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { secureStorage } from "../store/secureStorage";
 import { useTheme } from "../theme/ThemeContext";
 import { useThemedStyles } from "../theme/useThemedStyles";
 
@@ -21,30 +22,34 @@ const ANDROID_APK_URL =
 // doesn't have configured. Flip this once an IPA/TestFlight link exists.
 const IOS_APP_URL: string | null = null;
 
+const DISMISSED_KEY = "ikaystores.appBannerDismissed";
+
 export function AppDownloadBanner() {
   const theme = useTheme();
   // Shown inline because Alert.alert is a no-op on web, the only platform
   // this banner renders on.
   const [notice, setNotice] = useState<string | null>(null);
-  const { width } = useWindowDimensions();
-  const bleeds = width < 768;
+  // Starts hidden until storage says otherwise, so it never flashes up for
+  // someone who already closed it.
+  const [dismissed, setDismissed] = useState(true);
+  useEffect(() => {
+    secureStorage
+      .getItem(DISMISSED_KEY)
+      .then((stored) => setDismissed(stored === "1"))
+      .catch(() => setDismissed(false));
+  }, []);
 
   const styles = useThemedStyles((colors) => ({
     wrapper: {
-      backgroundColor: colors.surfaceAlt,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
       borderRadius: 14,
       paddingHorizontal: 16,
       paddingVertical: 15,
       marginHorizontal: 15,
-      marginTop: 10,
-      marginBottom: 16,
-      shadowColor: "#000",
-      shadowOpacity: 0.08,
-      shadowRadius: 4,
-      shadowOffset: { width: 0, height: 1 },
+      marginTop: 24,
     },
-    // On phones the card runs off the right edge of the screen.
-    wrapperBleed: { marginRight: 0, borderTopRightRadius: 0, borderBottomRightRadius: 0 },
     headerRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 11 },
     logoTile: {
       width: 38,
@@ -72,7 +77,7 @@ export function AppDownloadBanner() {
     buttonLabel: { fontSize: 13.5, lineHeight: 16, color: "#fff", fontWeight: "700" as const },
   }));
 
-  if (Platform.OS !== "web") {
+  if (Platform.OS !== "web" || dismissed) {
     return null;
   }
 
@@ -89,7 +94,7 @@ export function AppDownloadBanner() {
   };
 
   return (
-    <View style={[styles.wrapper, bleeds && styles.wrapperBleed]}>
+    <View style={styles.wrapper}>
       <View style={styles.headerRow}>
         <View style={[styles.logoTile, { backgroundColor: theme.primaryColor }]}>
           <Image source={require("../../assets/logo-white.png")} style={styles.logo} resizeMode="contain" />
@@ -100,6 +105,17 @@ export function AppDownloadBanner() {
             {notice ?? "Faster browsing, biometric login, and order tracking."}
           </Text>
         </View>
+        <Pressable
+          onPress={() => {
+            setDismissed(true);
+            secureStorage.setItem(DISMISSED_KEY, "1").catch(() => {});
+          }}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss app banner"
+        >
+          <Ionicons name="close" size={20} color={theme.colors.textMuted} />
+        </Pressable>
       </View>
       <View style={styles.buttonRow}>
         <Pressable

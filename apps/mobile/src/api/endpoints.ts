@@ -86,6 +86,8 @@ export const UsersApi = {
   listAddresses: () => apiClient.get<AddressDto[]>("/users/me/addresses").then((r) => r.data),
   createAddress: (input: Partial<AddressDto>) =>
     apiClient.post<AddressDto>("/users/me/addresses", input).then((r) => r.data),
+  updateAddress: (id: string, input: Partial<AddressDto>) =>
+    apiClient.patch<AddressDto>(`/users/me/addresses/${id}`, input).then((r) => r.data),
 };
 
 export const AdminUsersApi = {
