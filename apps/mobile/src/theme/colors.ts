@@ -2,7 +2,7 @@
  * Semantic color tokens for light/dark mode. Every screen's StyleSheet
  * should pull colors from here (via useThemedStyles) instead of hardcoding
  * hex literals, so the whole app repaints consistently when the user
- * switches modes. Brand colors (primary/secondary — the red accents from
+ * switches modes. Brand colors (primary/secondary — the green accents from
  * admin-configurable AppSettings) live in ThemeContext, not here, since they
  * stay constant across both modes; these tokens are the neutral UI palette
  * that actually differs between light and dark.

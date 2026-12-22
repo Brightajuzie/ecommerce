@@ -67,7 +67,7 @@ export function Footer({ extraBottomSpace = 0 }: { extraBottomSpace?: number }) 
     <View style={[styles.container, { paddingBottom: 28 + extraBottomSpace }]}>
       <View style={styles.inner}>
         <Image
-          source={theme.logoUrl ? { uri: theme.logoUrl } : require("../../assets/logo-red.png")}
+          source={theme.logoUrl ? { uri: theme.logoUrl } : require("../../assets/logo-green.png")}
           style={styles.logo}
           resizeMode="contain"
         />

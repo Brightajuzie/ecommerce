@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Linking, Platform, Pressable, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { secureStorage } from "../store/secureStorage";
+import { LiveIcon } from "./LiveIcon";
 import { useTheme } from "../theme/ThemeContext";
 import { useThemedStyles } from "../theme/useThemedStyles";
 
@@ -59,7 +60,7 @@ export function AppDownloadBanner() {
       borderRadius: 10,
       alignItems: "center" as const,
       justifyContent: "center" as const,
-      backgroundColor: accentColor ?? colors.dangerSubtle,
+      backgroundColor: accentColor ?? colors.successSubtle,
     },
     textBlock: { flex: 1 },
     title: { fontSize: 14.5, lineHeight: 19, fontWeight: "700" as const, color: colors.text },
@@ -100,7 +101,9 @@ export function AppDownloadBanner() {
     <View style={styles.wrapper}>
       <View style={styles.headerRow}>
         <View style={styles.iconTile}>
-          <Ionicons name="phone-portrait-outline" size={22} color={theme.primaryColor} />
+          <LiveIcon motion="ring" every={3500}>
+            <Ionicons name="phone-portrait-outline" size={22} color={theme.primaryColor} />
+          </LiveIcon>
         </View>
         <View style={styles.textBlock}>
           <Text style={styles.title}>Get the Ikay app</Text>

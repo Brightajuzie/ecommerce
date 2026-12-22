@@ -17,10 +17,10 @@ import type { SlideDto } from "@ikaystores/shared";
 import { SlidesApi } from "../api/endpoints";
 import { optimizedImageUrl } from "../utils/image";
 import { useTheme } from "../theme/ThemeContext";
+import { ChristmasSlide, isChristmasSeason } from "./ChristmasSlide";
 
 const AUTOPLAY_INTERVAL_MS = 5000;
 const SETTLE_MS = 140;
-const SIDE_MARGIN = 15;
 const GAP = 8;
 const MAX_SLIDE_WIDTH = 640;
 const SLIDE_ASPECT = 545 / 261;
@@ -29,7 +29,7 @@ const SLIDE_ASPECT = 545 / 261;
 const webSnapContainer = (Platform.OS === "web" ? { scrollSnapType: "x mandatory" } : null) as ViewStyle | null;
 const webSnapItem = (Platform.OS === "web" ? { scrollSnapAlign: "center" } : null) as ViewStyle | null;
 
-/** Built-in brand slide, always first; admin-managed slides follow it. */
+/** Built-in brand slide, first outside December; admin-managed slides follow it. */
 function BrandSlide({ width }: { width: number }) {
   const theme = useTheme();
   // Everything scales off the 363pt-wide phone design.
@@ -50,9 +50,17 @@ function BrandSlide({ width }: { width: number }) {
   );
 }
 
-export function SlideCarousel() {
+export function SlideCarousel({ onShopPress }: { onShopPress: () => void }) {
+  const theme = useTheme();
+  const christmas = isChristmasSeason();
   const slidesQuery = useQuery({ queryKey: ["slides"], queryFn: SlidesApi.listActive });
-  const slides: (SlideDto | null)[] = [null, ...(slidesQuery.data ?? [])];
+  // A slide whose picture won't load would be a blank panel, so it's dropped.
+  const [brokenIds, setBrokenIds] = useState<string[]>([]);
+  // null is the built-in slide.
+  const slides: (SlideDto | null)[] = [
+    null,
+    ...(slidesQuery.data ?? []).filter((slide) => !brokenIds.includes(slide.id)),
+  ];
   const count = slides.length;
   const loops = count > 1;
   // A copy of the last/first slide on either end keeps both neighbours
@@ -60,17 +68,19 @@ export function SlideCarousel() {
   const items = loops ? [slides[count - 1], ...slides, slides[0]] : slides;
 
   const [width, setWidth] = useState(0);
-  const slideWidth = Math.min(width - SIDE_MARGIN * 2, MAX_SLIDE_WIDTH);
+  const slideWidth = Math.min(width, MAX_SLIDE_WIDTH);
   const offsetFor = (i: number) => i * (slideWidth + GAP) - (width - slideWidth) / 2;
 
   const scrollRef = useRef<ScrollView>(null);
   const indexRef = useRef(1);
+  const [activeDot, setActiveDot] = useState(0);
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInteraction = useRef(0);
 
   useEffect(() => {
     if (!loops || width === 0) return;
     indexRef.current = 1;
+    setActiveDot(0);
     const frame = requestAnimationFrame(() =>
       scrollRef.current?.scrollTo({ x: offsetFor(1), animated: false }),
     );
@@ -90,9 +100,11 @@ export function SlideCarousel() {
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (!loops) return;
     const x = event.nativeEvent.contentOffset.x;
+    const nearest = Math.round((x + (width - slideWidth) / 2) / (slideWidth + GAP));
+    setActiveDot((nearest - 1 + count) % count);
     if (settleTimer.current) clearTimeout(settleTimer.current);
     settleTimer.current = setTimeout(() => {
-      let index = Math.round((x + (width - slideWidth) / 2) / (slideWidth + GAP));
+      let index = nearest;
       if (index <= 0) index = count;
       else if (index > count) index = 1;
       else {
@@ -128,11 +140,18 @@ export function SlideCarousel() {
             <Pressable
               key={i}
               style={[styles.slide, webSnapItem, { width: slideWidth, height: slideWidth / SLIDE_ASPECT }]}
-              disabled={!slide?.linkUrl}
+              disabled={slide ? !slide.linkUrl : !christmas}
               onPress={() => {
-                if (slide?.linkUrl) Linking.openURL(slide.linkUrl).catch(() => {});
+                if (!slide) onShopPress();
+                else if (slide.linkUrl) Linking.openURL(slide.linkUrl).catch(() => {});
               }}
-              accessibilityLabel={slide ? slide.title || "Promotional banner" : "Fresh. Everyday. Save big."}
+              accessibilityLabel={
+                slide
+                  ? slide.title || "Promotional banner"
+                  : christmas
+                    ? "Merry Christmas! Fill your festive basket. Shop now"
+                    : "Fresh. Everyday. Save big."
+              }
             >
               {slide ? (
                 <>
@@ -140,6 +159,7 @@ export function SlideCarousel() {
                     source={{ uri: optimizedImageUrl(slide.imageUrl, slideWidth * 2) }}
                     style={styles.fill}
                     resizeMode="cover"
+                    onError={() => setBrokenIds((ids) => (ids.includes(slide.id) ? ids : [...ids, slide.id]))}
                   />
                   {slide.title ? (
                     <View style={styles.caption}>
@@ -149,6 +169,8 @@ export function SlideCarousel() {
                     </View>
                   ) : null}
                 </>
+              ) : christmas ? (
+                <ChristmasSlide width={slideWidth} />
               ) : (
                 <BrandSlide width={slideWidth} />
               )}
@@ -156,15 +178,27 @@ export function SlideCarousel() {
           ))}
         </ScrollView>
       )}
+      {loops && (
+        <View style={styles.dots}>
+          {slides.map((slide, i) => (
+            <View
+              key={slide?.id ?? "built-in"}
+              style={[styles.dot, { backgroundColor: i === activeDot ? theme.primaryColor : theme.colors.borderStrong }]}
+            />
+          ))}
+        </View>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  wrapper: { marginTop: 24, width: "100%" },
+  wrapper: { marginTop: 14, width: "100%" },
   content: { gap: GAP },
   single: { flexGrow: 1, justifyContent: "center" },
-  slide: { borderRadius: 8, overflow: "hidden", backgroundColor: "#fff" },
+  dots: { flexDirection: "row", justifyContent: "center", gap: 10, marginTop: 10 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  slide: { borderRadius: 20, overflow: "hidden", backgroundColor: "#fff" },
   fill: { width: "100%", height: "100%" },
   brandText: { position: "absolute" },
   caption: {

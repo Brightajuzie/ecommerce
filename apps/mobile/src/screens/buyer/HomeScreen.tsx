@@ -13,10 +13,8 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import {
-  useIsFocused,
   useNavigation,
   useRoute,
   type CompositeNavigationProp,
@@ -34,6 +32,7 @@ import { DeliveryLocation } from "../../components/DeliveryLocation";
 import { Footer } from "../../components/Footer";
 import { PromoCard, ServiceStrip } from "../../components/HomePromos";
 import { ProductCardSkeleton, Skeleton } from "../../components/SkeletonLoader";
+import { LiveIcon } from "../../components/LiveIcon";
 import { SlideCarousel } from "../../components/SlideCarousel";
 import { WEB_NAV_BREAKPOINT } from "../../navigation/ResponsiveTabBar";
 import { useAuthStore } from "../../store/authStore";
@@ -75,7 +74,6 @@ function columnsForWidth(width: number): number {
 export function HomeScreen() {
   const navigation = useNavigation<HomeNavigationProp>();
   const route = useRoute<RouteProp<BuyerTabParamList, "Home">>();
-  const isFocused = useIsFocused();
   const queryClient = useQueryClient();
   const theme = useTheme();
   const user = useAuthStore((s) => s.user);
@@ -138,8 +136,6 @@ export function HomeScreen() {
   const isVendor = user?.role === UserRole.VENDOR;
 
   const styles = useThemedStyles((colors, { scheme, primaryColor }) => {
-    // The brand colour is too bright for a full-width dark-mode header.
-    const headerColor = scheme === "dark" ? "#7E1D20" : primaryColor;
     return {
       container: { flex: 1, backgroundColor: scheme === "dark" ? colors.background : colors.surface },
       adminBar: {
@@ -164,10 +160,8 @@ export function HomeScreen() {
       },
       adminBarButtonText: { color: "#fff", fontSize: 13, fontWeight: "700" as const },
       header: {
-        backgroundColor: headerColor,
+        backgroundColor: colors.surface,
         zIndex: 10,
-        borderBottomLeftRadius: 22,
-        borderBottomRightRadius: 22,
         paddingBottom: 14,
       },
       headerInner: {
@@ -182,8 +176,7 @@ export function HomeScreen() {
       headerTop: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
       headerSpacer: { flex: 1 },
       logo: { width: 62, height: 42 },
-      // An uploaded logo can be any colour, so it sits on white.
-      logoCustom: { backgroundColor: "#fff", borderRadius: 8 },
+      logoCustom: { borderRadius: 8 },
       searchBar: {
         flexDirection: "row" as const,
         alignItems: "center" as const,
@@ -191,7 +184,9 @@ export function HomeScreen() {
         height: 46,
         borderRadius: 13,
         paddingHorizontal: 14,
-        backgroundColor: colors.surface,
+        borderWidth: 1,
+        borderColor: colors.border,
+        backgroundColor: colors.surfaceAlt,
       },
       searchBarWide: { flex: 1 },
       searchInput: {
@@ -212,7 +207,7 @@ export function HomeScreen() {
         alignItems: "center" as const,
         justifyContent: "center" as const,
       },
-      headerCart: { backgroundColor: "rgba(255,255,255,0.18)" },
+      headerCart: { backgroundColor: colors.surfaceAlt },
       headerBadge: {
         position: "absolute" as const,
         top: 2,
@@ -223,9 +218,9 @@ export function HomeScreen() {
         paddingHorizontal: 4,
         alignItems: "center" as const,
         justifyContent: "center" as const,
-        backgroundColor: "#fff",
+        backgroundColor: primaryColor,
       },
-      headerBadgeText: { fontSize: 10, lineHeight: 13, fontWeight: "800" as const, color: headerColor },
+      headerBadgeText: { fontSize: 10, lineHeight: 13, fontWeight: "800" as const, color: "#fff" },
       notificationDot: {
         position: "absolute" as const,
         top: 9,
@@ -233,9 +228,9 @@ export function HomeScreen() {
         width: 9,
         height: 9,
         borderRadius: 5,
-        backgroundColor: "#fff",
+        backgroundColor: primaryColor,
         borderWidth: 1.5,
-        borderColor: headerColor,
+        borderColor: colors.surface,
       },
       list: { flex: 1 },
       listContent: {
@@ -256,7 +251,7 @@ export function HomeScreen() {
         flexShrink: 1,
         fontSize: 19,
         lineHeight: 24,
-        fontWeight: "800" as const,
+        fontWeight: "600" as const,
         letterSpacing: -0.3,
         color: colors.text,
       },
@@ -337,7 +332,7 @@ export function HomeScreen() {
         backgroundColor: colors.surfaceAlt,
       },
       wakingText: { flex: 1, color: colors.textMuted, fontSize: 13.5, lineHeight: 19 },
-      categorySkeleton: { width: 80, alignItems: "center" as const, gap: 8 },
+      categorySkeleton: { width: 88, alignItems: "center" as const, gap: 8 },
       emptyText: { color: colors.textMuted, textAlign: "center" as const, lineHeight: 20 },
       retryButton: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: primaryColor },
       retryButtonText: { color: "#fff", fontWeight: "700" as const, fontSize: 14 },
@@ -555,11 +550,11 @@ export function HomeScreen() {
   // the content — only the logo/search header stays pinned.
   const categoriesSection = categoriesQuery.isLoading ? (
     <>
-      {renderSectionHeader("Shop by category", "", () => {})}
+      {renderSectionHeader("Shop by Category", "", () => {})}
       <ScrollView horizontal scrollEnabled={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {Array.from({ length: 6 }).map((_, i) => (
           <View key={i} style={styles.categorySkeleton}>
-            <Skeleton width={72} height={72} borderRadius={36} />
+            <Skeleton width={84} height={78} borderRadius={24} />
             <Skeleton width={56} height={12} />
           </View>
         ))}
@@ -568,8 +563,8 @@ export function HomeScreen() {
   ) : categories.length > 0 && (
     <>
       {renderSectionHeader(
-        "Shop by category",
-        showAllCategories ? "Show less" : "See all",
+        "Shop by Category",
+        showAllCategories ? "Show less" : "View all",
         () => setShowAllCategories((open) => !open),
       )}
       {showAllCategories ? (
@@ -663,15 +658,16 @@ export function HomeScreen() {
     </View>
   );
 
+  // A View, not a fragment: FlatList adds onLayout to its empty element.
   const loadingState = (
-    <>
+    <View>
       {wakingNote}
       <View style={styles.skeletonRow}>
         {Array.from({ length: numColumns * 2 }).map((_, i) => (
           <ProductCardSkeleton key={i} style={{ maxWidth: `${100 / numColumns - 3}%`, minWidth: 140 }} />
         ))}
       </View>
-    </>
+    </View>
   );
 
   const errorState = (
@@ -718,7 +714,9 @@ export function HomeScreen() {
         accessibilityRole="button"
         accessibilityLabel={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : "Notifications"}
       >
-        <Ionicons name="notifications-outline" size={24} color="#fff" />
+        <LiveIcon motion="ring" every={unreadCount > 0 ? 3000 : 8000}>
+          <Ionicons name="notifications-outline" size={24} color={theme.colors.text} />
+        </LiveIcon>
         {unreadCount > 0 && <View style={styles.notificationDot} />}
       </Pressable>
       <Pressable
@@ -727,7 +725,7 @@ export function HomeScreen() {
         accessibilityRole="button"
         accessibilityLabel="Account"
       >
-        <Ionicons name="person-outline" size={23} color="#fff" />
+        <Ionicons name="person-outline" size={23} color={theme.colors.text} />
       </Pressable>
       {!hasTopNav && (
         <Pressable
@@ -736,7 +734,9 @@ export function HomeScreen() {
           accessibilityRole="button"
           accessibilityLabel={`Cart, ${cartCount} items`}
         >
-          <Ionicons name="cart-outline" size={24} color="#fff" />
+          <LiveIcon motion="pop" playOn={cartCount}>
+            <Ionicons name="cart-outline" size={24} color={theme.colors.text} />
+          </LiveIcon>
           {cartCount > 0 && (
             <View style={styles.headerBadge}>
               <Text style={styles.headerBadgeText}>{cartCount}</Text>
@@ -749,8 +749,6 @@ export function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Light icons over the red header; App's own bar applies elsewhere. */}
-      {isFocused && <StatusBar style="light" />}
       <View style={[styles.header, { paddingTop: insets.top }]}>
         {/* Shown when staff browse the live storefront, with a one-tap way
             back to their dashboard. */}
@@ -776,7 +774,7 @@ export function HomeScreen() {
             <View style={styles.headerTop}>
               <Pressable onPress={clearFilters} accessibilityRole="button" accessibilityLabel="Ikaystores Home">
                 <Image
-                  source={theme.logoUrl ? { uri: theme.logoUrl } : require("../../../assets/logo-white.png")}
+                  source={theme.logoUrl ? { uri: theme.logoUrl } : require("../../../assets/logo-green.png")}
                   style={[styles.logo, theme.logoUrl ? styles.logoCustom : null]}
                   resizeMode="contain"
                 />
@@ -859,6 +857,7 @@ export function HomeScreen() {
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
             <>
+              <SlideCarousel onShopPress={openCatalogue} />
               {categoriesSection}
               <PromoCard onPress={openCatalogue} />
               <ServiceStrip />
@@ -871,7 +870,6 @@ export function HomeScreen() {
                   </View>
                 </>
               )}
-              <SlideCarousel />
               {trending.length > 0 && (
                 <>
                   {renderSectionHeader("Trending Local Finds", "See all", openCatalogue)}

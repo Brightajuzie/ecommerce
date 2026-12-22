@@ -168,7 +168,7 @@ export function RegisterScreen() {
             accessibilityLabel="Back to Home"
           >
             <Image
-              source={require("../../../assets/logo-red.png")}
+              source={require("../../../assets/logo-green.png")}
               style={styles.logo}
               resizeMode="contain"
             />

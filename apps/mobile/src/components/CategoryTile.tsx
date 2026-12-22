@@ -3,10 +3,15 @@ import type { CategoryDto } from "@ikaystores/shared";
 import { useThemedStyles } from "../theme/useThemedStyles";
 import { CategoryArt } from "./CategoryArt";
 
-// Soft tints from the mobile design, cycled so neighbours differ.
-const TINTS = ["#FDF0DC", "#F5E4DC", "#F1EEE6", "#FCE6D8", "#E3F0E3"];
+// Soft fills with a matching outline, cycled so neighbours differ.
+const TINTS = [
+  { fill: "#FBEFE8", outline: "#E08A4C" },
+  { fill: "#FBF9E9", outline: "#B9AE45" },
+  { fill: "#F7F4F6", outline: "#CFA3B4" },
+  { fill: "#ECF3EE", outline: "#3F8F55" },
+];
 
-/** Round illustrated category button, shared by Home and Categories. */
+/** Outlined illustrated category button, shared by Home and Categories. */
 export function CategoryTile({
   category,
   index,
@@ -19,28 +24,29 @@ export function CategoryTile({
   onPress: () => void;
 }) {
   const styles = useThemedStyles((colors, { primaryColor }) => ({
-    tile: { width: 80, alignItems: "center" as const },
-    circle: {
-      width: 72,
-      height: 72,
-      borderRadius: 36,
+    tile: { width: 88, alignItems: "center" as const },
+    box: {
+      width: 84,
+      height: 78,
+      borderRadius: 24,
       alignItems: "center" as const,
       justifyContent: "center" as const,
-      borderWidth: 2,
-      borderColor: "transparent",
+      borderWidth: 1,
     },
-    circleActive: { borderColor: primaryColor },
+    boxActive: { borderWidth: 2.5, borderColor: primaryColor },
     label: {
       marginTop: 7,
-      fontSize: 12.5,
-      lineHeight: 16,
-      fontWeight: "600" as const,
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: "500" as const,
       color: colors.text,
       textAlign: "center" as const,
     },
     labelActive: { color: primaryColor },
     pressed: { opacity: 0.7 },
   }));
+
+  const tint = TINTS[index % TINTS.length];
 
   return (
     <Pressable
@@ -51,9 +57,9 @@ export function CategoryTile({
       accessibilityState={{ selected: active }}
     >
       <View
-        style={[styles.circle, { backgroundColor: TINTS[index % TINTS.length] }, active && styles.circleActive]}
+        style={[styles.box, { backgroundColor: tint.fill, borderColor: tint.outline }, active && styles.boxActive]}
       >
-        <CategoryArt name={category.name} size={46} />
+        <CategoryArt name={category.name} size={56} />
       </View>
       <Text numberOfLines={3} style={[styles.label, active && styles.labelActive]}>
         {category.name.replace(/ Foods$/, "")}

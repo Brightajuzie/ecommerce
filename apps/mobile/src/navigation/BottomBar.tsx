@@ -1,6 +1,7 @@
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
+import { LiveIcon } from "../components/LiveIcon";
 import { useTheme } from "../theme/ThemeContext";
 import { useThemedStyles } from "../theme/useThemedStyles";
 
@@ -54,7 +55,9 @@ export function BottomBar({ state, descriptors, navigation }: BottomTabBarProps)
             accessibilityLabel={badge !== undefined ? `${label}, ${badge} items` : label}
           >
             <View>
-              {options.tabBarIcon?.({ focused, color, size: 23 })}
+              <LiveIcon motion="pop" playOn={focused}>
+                {options.tabBarIcon?.({ focused, color, size: 23 })}
+              </LiveIcon>
               {badge !== undefined && (
                 <View style={styles.badge}>
                   <Text style={styles.badgeText}>{badge}</Text>
