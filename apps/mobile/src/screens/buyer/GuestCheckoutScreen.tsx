@@ -122,7 +122,7 @@ export function GuestCheckoutScreen() {
         <View style={styles.centeredColumn}>
           <Pressable onPress={() => navigation.navigate("BuyerTabs")} hitSlop={8}>
             <Image
-              source={require("../../../assets/logo-red.png")}
+              source={require("../../../assets/logo-green.png")}
               style={styles.logo}
               resizeMode="contain"
             />

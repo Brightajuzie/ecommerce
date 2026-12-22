@@ -212,7 +212,7 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
         <Image source={{ uri: theme.logoUrl }} style={styles.brandLogo} resizeMode="contain" />
       ) : (
         <Image
-          source={require("../../assets/logo-red.png")}
+          source={require("../../assets/logo-green.png")}
           style={styles.brandLogo}
           resizeMode="contain"
         />

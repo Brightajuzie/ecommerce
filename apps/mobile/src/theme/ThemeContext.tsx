@@ -24,19 +24,28 @@ export interface Theme {
 }
 
 const DEFAULT_BRAND = {
-  primaryColor: "#DA262A",
-  secondaryColor: "#DA262A",
-  accentColor: "#FFE1E2" as string | null,
+  primaryColor: "#15803D",
+  secondaryColor: "#15803D",
+  accentColor: "#DCFCE7" as string | null,
   logoUrl: null as string | null,
 };
 
-// Greens from before the red rebrand, still stored in existing AppSettings
-// rows. They're treated as "not customised" so the new brand applies without
-// a data change; any other colour picked in Store Settings is honoured.
-const LEGACY_GREENS = new Set(["#15803D", "#059669", "#65A30D", "#ECFDF5", "#F0FDF4"]);
+// Earlier brand defaults (greens and the red rebrand) that existing
+// AppSettings rows may still hold. They're treated as "not customised" so the
+// current brand applies without a data change; any other colour picked in
+// Store Settings is honoured.
+const PAST_DEFAULTS = new Set([
+  "#15803D",
+  "#059669",
+  "#65A30D",
+  "#ECFDF5",
+  "#F0FDF4",
+  "#DA262A",
+  "#FFE1E2",
+]);
 
 function brandColor<T extends string | null>(stored: T, fallback: T): T {
-  return stored && LEGACY_GREENS.has(stored.toUpperCase()) ? fallback : stored;
+  return stored && PAST_DEFAULTS.has(stored.toUpperCase()) ? fallback : stored;
 }
 
 const THEME_MODE_STORAGE_KEY = "themeMode";
@@ -102,9 +111,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       secondaryColor: brand.secondaryColor,
       // The admin-configured accent is a pale, near-white tint meant for
       // light chip/badge fills — it has no legible equivalent on a dark
-      // surface, so dark mode substitutes a fixed dark-red tint instead
+      // surface, so dark mode substitutes a fixed dark-green tint instead
       // of whatever pastel the admin picked, regardless of that setting.
-      accentColor: scheme === "dark" ? "#3A1618" : brand.accentColor,
+      accentColor: scheme === "dark" ? "#12301E" : brand.accentColor,
       logoUrl: brand.logoUrl,
       scheme,
       colors: scheme === "dark" ? darkColors : lightColors,

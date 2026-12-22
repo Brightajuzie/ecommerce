@@ -6,6 +6,7 @@ import { SettingsApi } from "../api/endpoints";
 import { useTheme } from "../theme/ThemeContext";
 import { useThemedStyles } from "../theme/useThemedStyles";
 import { CategoryArt } from "./CategoryArt";
+import { LiveIcon, type LiveMotion } from "./LiveIcon";
 
 const SIDE_MARGIN = 15;
 
@@ -22,20 +23,20 @@ export function PromoCard({ onPress }: { onPress: () => void }) {
         marginTop: 20,
         padding: 18,
         borderRadius: 16,
-        backgroundColor: dark ? "#33241A" : "#FFEFE0",
+        backgroundColor: dark ? "#14291D" : "#ECFDF3",
       },
       text: { flex: 1, alignItems: "flex-start" as const },
       tag: {
         paddingHorizontal: 8,
         paddingVertical: 4,
         borderRadius: 6,
-        backgroundColor: dark ? "#54361F" : "#FFD9B5",
+        backgroundColor: dark ? "#1F4A31" : "#CDEFD9",
       },
       tagText: {
         fontSize: 11,
         fontWeight: "800" as const,
         letterSpacing: 0.5,
-        color: dark ? "#FFD9B5" : "#7A3413",
+        color: dark ? "#CDEFD9" : "#14532D",
       },
       title: { marginTop: 10, fontSize: 20, lineHeight: 25, fontWeight: "800" as const, color: colors.text },
       body: { marginTop: 5, fontSize: 13, lineHeight: 18, color: colors.textSecondary },
@@ -54,7 +55,7 @@ export function PromoCard({ onPress }: { onPress: () => void }) {
         borderRadius: 14,
         alignItems: "center" as const,
         justifyContent: "center" as const,
-        backgroundColor: "#F8D9BB",
+        backgroundColor: "#CDEFD9",
       },
     };
   });
@@ -108,21 +109,26 @@ export function ServiceStrip() {
     body: { marginTop: 3, fontSize: 11.5, lineHeight: 15, color: colors.textMuted, textAlign: "center" as const },
   }));
 
-  const items: { icon: ReactNode; title: string; body: string }[] = [
-    { icon: <MaterialCommunityIcons name="truck-outline" size={24} color={theme.primaryColor} />, title: "Same-day delivery", body: "To your door" },
+  const items: { icon: ReactNode; motion: LiveMotion; title: string; body: string }[] = [
+    { icon: <MaterialCommunityIcons name="truck-outline" size={24} color={theme.primaryColor} />, motion: "drive", title: "Same-day delivery", body: "To your door" },
     {
       icon: <Ionicons name="card-outline" size={23} color={theme.primaryColor} />,
+      motion: "bob",
       title: "Pay your way",
       body: settingsQuery.data?.codEnabled ? "Card, transfer or on delivery" : "Card or transfer",
     },
-    { icon: <Ionicons name="leaf-outline" size={22} color={theme.primaryColor} />, title: "Freshness promise", body: "Easy returns" },
+    { icon: <Ionicons name="leaf-outline" size={22} color={theme.primaryColor} />, motion: "sway", title: "Freshness promise", body: "Easy returns" },
   ];
 
   return (
     <View style={styles.strip}>
-      {items.map((item) => (
+      {items.map((item, i) => (
         <View key={item.title} style={styles.item}>
-          <View style={styles.icon}>{item.icon}</View>
+          <View style={styles.icon}>
+            <LiveIcon motion={item.motion} every={2400 + i * 500}>
+              {item.icon}
+            </LiveIcon>
+          </View>
           <Text style={styles.title}>{item.title}</Text>
           <Text style={styles.body}>{item.body}</Text>
         </View>

@@ -44,9 +44,9 @@ export function DeliveryLocation({
   const styles = useThemedStyles((colors) => ({
     row: { flexDirection: "row" as const, alignItems: "center" as const, gap: 9, alignSelf: "flex-start" as const },
     text: { flexShrink: 1 },
-    caption: { fontSize: 11.5, lineHeight: 14, color: "#fff" },
-    value: { fontSize: 14.5, lineHeight: 19, fontWeight: "700" as const, color: "#fff" },
-    panel: { marginTop: 8, borderRadius: 12, overflow: "hidden" as const, backgroundColor: colors.surface },
+    caption: { fontSize: 11.5, lineHeight: 14, color: colors.textMuted },
+    value: { fontSize: 14.5, lineHeight: 19, fontWeight: "700" as const, color: colors.text },
+    panel: { marginTop: 8, borderRadius: 12, overflow: "hidden" as const, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
     option: {
       flexDirection: "row" as const,
       alignItems: "center" as const,
@@ -78,7 +78,7 @@ export function DeliveryLocation({
         accessibilityLabel={`Delivering to: ${value}`}
         accessibilityState={{ expanded: open }}
       >
-        <Ionicons name="location-outline" size={20} color="#fff" />
+        <Ionicons name="location-outline" size={20} color={theme.primaryColor} />
         <View style={styles.text}>
           <Text style={styles.caption}>Delivering to</Text>
           <Text style={styles.value} numberOfLines={1}>
@@ -86,7 +86,7 @@ export function DeliveryLocation({
           </Text>
         </View>
         {(!user || canPick) && (
-          <Ionicons name={!user ? "chevron-forward" : open ? "chevron-up" : "chevron-down"} size={16} color="#fff" />
+          <Ionicons name={!user ? "chevron-forward" : open ? "chevron-up" : "chevron-down"} size={16} color={theme.colors.text} />
         )}
       </Pressable>
       {open && canPick && (
