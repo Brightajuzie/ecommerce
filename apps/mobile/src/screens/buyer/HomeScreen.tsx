@@ -33,7 +33,7 @@ import { CategoryTile } from "../../components/CategoryTile";
 import { DeliveryLocation } from "../../components/DeliveryLocation";
 import { Footer } from "../../components/Footer";
 import { PromoCard, ServiceStrip } from "../../components/HomePromos";
-import { ProductCardSkeleton } from "../../components/SkeletonLoader";
+import { ProductCardSkeleton, Skeleton } from "../../components/SkeletonLoader";
 import { SlideCarousel } from "../../components/SlideCarousel";
 import { WEB_NAV_BREAKPOINT } from "../../navigation/ResponsiveTabBar";
 import { useAuthStore } from "../../store/authStore";
@@ -58,6 +58,7 @@ const DEAL_ROWS = 3;
 const RESTOCK_COUNT = 10;
 const MAX_CONTENT_WIDTH = 1200;
 const PRODUCTS_PAGE_SIZE = 24;
+const WAKING_NOTE_DELAY_MS = 4000;
 const SIDE_MARGIN = 15;
 const GRID_GAP = 12;
 const NOTICE_MS = 3500;
@@ -324,6 +325,19 @@ export function HomeScreen() {
       loadingMore: { marginVertical: 20 },
       skeletonRow: { flexDirection: "row" as const, flexWrap: "wrap" as const, paddingHorizontal: 10 },
       empty: { alignItems: "center" as const, marginVertical: 50, marginHorizontal: 24, gap: 12 },
+      wakingNote: {
+        flexDirection: "row" as const,
+        alignItems: "center" as const,
+        gap: 10,
+        marginHorizontal: SIDE_MARGIN,
+        marginTop: 16,
+        paddingVertical: 12,
+        paddingHorizontal: 14,
+        borderRadius: 14,
+        backgroundColor: colors.surfaceAlt,
+      },
+      wakingText: { flex: 1, color: colors.textMuted, fontSize: 13.5, lineHeight: 19 },
+      categorySkeleton: { width: 80, alignItems: "center" as const, gap: 8 },
       emptyText: { color: colors.textMuted, textAlign: "center" as const, lineHeight: 20 },
       retryButton: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 20, backgroundColor: primaryColor },
       retryButtonText: { color: "#fff", fontWeight: "700" as const, fontSize: 14 },
@@ -364,6 +378,7 @@ export function HomeScreen() {
   const categoriesQuery = useQuery({
     queryKey: ["categories"],
     queryFn: CategoriesApi.list,
+    retry: 1,
   });
 
   const unreadNotificationsQuery = useQuery({
@@ -387,7 +402,28 @@ export function HomeScreen() {
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.page * lastPage.pageSize < lastPage.total ? lastPage.page + 1 : undefined,
+    // The API client already retries each request while a sleeping server
+    // wakes up (see api/client.ts), so one more retry here is enough.
+    retry: 1,
   });
+
+  // The free-tier API sleeps when idle and can take up to a minute to wake.
+  // After a few seconds of loading, say so, so the shop doesn't look broken.
+  const isFirstLoad = productsQuery.isLoading || categoriesQuery.isLoading;
+  const [isWaking, setIsWaking] = useState(false);
+  useEffect(() => {
+    if (!isFirstLoad) {
+      setIsWaking(false);
+      return;
+    }
+    const timer = setTimeout(() => setIsWaking(true), WAKING_NOTE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [isFirstLoad]);
+  const loadFailed = productsQuery.isError || (categoriesQuery.isError && !categoriesQuery.data);
+  const retryLoad = () => {
+    if (productsQuery.isError) productsQuery.refetch();
+    if (categoriesQuery.isError) categoriesQuery.refetch();
+  };
 
   const products = useMemo(
     () => productsQuery.data?.pages.flatMap((p) => p.data) ?? [],
@@ -494,9 +530,11 @@ export function HomeScreen() {
       <Text style={styles.sectionTitle} numberOfLines={1}>
         {title}
       </Text>
-      <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button">
-        <Text style={styles.sectionLink}>{link}</Text>
-      </Pressable>
+      {link !== "" && (
+        <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button">
+          <Text style={styles.sectionLink}>{link}</Text>
+        </Pressable>
+      )}
     </View>
   );
 
@@ -515,7 +553,19 @@ export function HomeScreen() {
 
   // Rendered inside both lists' ListHeaderComponent so it scrolls away with
   // the content — only the logo/search header stays pinned.
-  const categoriesSection = categories.length > 0 && (
+  const categoriesSection = categoriesQuery.isLoading ? (
+    <>
+      {renderSectionHeader("Shop by category", "", () => {})}
+      <ScrollView horizontal scrollEnabled={false} showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+        {Array.from({ length: 6 }).map((_, i) => (
+          <View key={i} style={styles.categorySkeleton}>
+            <Skeleton width={72} height={72} borderRadius={36} />
+            <Skeleton width={56} height={12} />
+          </View>
+        ))}
+      </ScrollView>
+    </>
+  ) : categories.length > 0 && (
     <>
       {renderSectionHeader(
         "Shop by category",
@@ -606,20 +656,47 @@ export function HomeScreen() {
     </>
   );
 
-  const listEmpty = productsQuery.isLoading ? (
-    <View style={styles.skeletonRow}>
-      {Array.from({ length: numColumns * 2 }).map((_, i) => (
-        <ProductCardSkeleton key={i} style={{ maxWidth: `${100 / numColumns - 3}%`, minWidth: 140 }} />
-      ))}
+  const wakingNote = isWaking && (
+    <View style={styles.wakingNote} accessibilityLiveRegion="polite">
+      <ActivityIndicator size="small" color={theme.primaryColor} />
+      <Text style={styles.wakingText}>Waking up the store. This can take up to a minute.</Text>
     </View>
-  ) : productsQuery.isError ? (
+  );
+
+  const loadingState = (
+    <>
+      {wakingNote}
+      <View style={styles.skeletonRow}>
+        {Array.from({ length: numColumns * 2 }).map((_, i) => (
+          <ProductCardSkeleton key={i} style={{ maxWidth: `${100 / numColumns - 3}%`, minWidth: 140 }} />
+        ))}
+      </View>
+    </>
+  );
+
+  const errorState = (
     <View style={styles.empty}>
       <Ionicons name="cloud-offline-outline" size={36} color={theme.colors.textFaint} />
       <Text style={styles.emptyText}>Couldn't load products. Check your connection and try again.</Text>
-      <Pressable style={styles.retryButton} onPress={() => productsQuery.refetch()}>
+      <Pressable style={styles.retryButton} onPress={retryLoad} accessibilityRole="button">
         <Text style={styles.retryButtonText}>Try Again</Text>
       </Pressable>
     </View>
+  );
+
+  // The storefront shows loading and error states near the top (see its
+  // ListHeaderComponent), so its empty slot is only for a genuinely empty shop.
+  const storefrontEmpty = isFirstLoad || loadFailed ? null : (
+    <View style={styles.empty}>
+      <Ionicons name="basket-outline" size={32} color={theme.colors.textFaint} />
+      <Text style={styles.emptyText}>No products found.</Text>
+    </View>
+  );
+
+  const listEmpty = productsQuery.isLoading ? (
+    loadingState
+  ) : productsQuery.isError ? (
+    errorState
   ) : (
     <View style={styles.empty}>
       <Ionicons name="basket-outline" size={32} color={theme.colors.textFaint} />
@@ -785,6 +862,7 @@ export function HomeScreen() {
               {categoriesSection}
               <PromoCard onPress={openCatalogue} />
               <ServiceStrip />
+              {isFirstLoad ? loadingState : loadFailed && errorState}
               {deals.length > 0 && (
                 <>
                   {renderSectionHeader("Today's deals", "See all", openCatalogue)}
@@ -821,7 +899,7 @@ export function HomeScreen() {
           maxToRenderPerBatch={6}
           windowSize={5}
           ListFooterComponent={listFooter}
-          ListEmptyComponent={listEmpty}
+          ListEmptyComponent={storefrontEmpty}
         />
       )}
 
