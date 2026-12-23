@@ -19,6 +19,10 @@ import type { AdminTabParamList } from "./types";
 
 const Tab = createBottomTabNavigator<AdminTabParamList>();
 
+// "Home" leaves for the store's Home page, so the tab itself never opens.
+// On the web the top bar already has a View Store button.
+const NoScreen = () => null;
+
 const TAB_ICONS: Record<keyof AdminTabParamList, keyof typeof Ionicons.glyphMap> = {
   Dashboard: "grid",
   PendingVendors: "checkmark-done",
@@ -30,6 +34,7 @@ const TAB_ICONS: Record<keyof AdminTabParamList, keyof typeof Ionicons.glyphMap>
   Payments: "card",
   Transactions: "receipt",
   Profile: "person",
+  StoreHome: "home",
 };
 
 // ADMIN and SUPER_ADMIN see every tab here, including revenue-split
@@ -41,6 +46,7 @@ const TAB_ICONS: Record<keyof AdminTabParamList, keyof typeof Ionicons.glyphMap>
 // stats/quick-actions are entirely about those. It lands on Products instead.
 export function AdminTabNavigator() {
   const theme = useTheme();
+  const setViewAsBuyer = useAuthStore((s) => s.setViewAsBuyer);
   const isEditor = useAuthStore((s) => s.user?.role === UserRole.EDITOR);
 
   return (
@@ -74,6 +80,19 @@ export function AdminTabNavigator() {
       {!isEditor && <Tab.Screen name="Payments" component={PaymentSettingsScreen} />}
       {!isEditor && <Tab.Screen name="Transactions" component={AdminTransactionsScreen} />}
       <Tab.Screen name="Profile" component={ProfileScreen} />
+      {Platform.OS !== "web" && (
+        <Tab.Screen
+          name="StoreHome"
+          component={NoScreen}
+          options={{ title: "Home" }}
+          listeners={{
+            tabPress: (e) => {
+              e.preventDefault();
+              setViewAsBuyer(true);
+            },
+          }}
+        />
+      )}
     </Tab.Navigator>
   );
 }

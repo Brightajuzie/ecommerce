@@ -1,5 +1,7 @@
+import type { NavigatorScreenParams } from "@react-navigation/native";
+
 export type BuyerStackParamList = {
-  BuyerTabs: undefined;
+  BuyerTabs: NavigatorScreenParams<BuyerTabParamList> | undefined;
   ProductDetail: { productId: string };
   Login: {
     redirectTo?: "Checkout";
@@ -47,6 +49,7 @@ export type VendorTabParamList = {
   VendorOrders: undefined;
   Wallet: undefined;
   Profile: undefined;
+  StoreHome: undefined;
 };
 
 export type AdminStackParamList = {
@@ -74,4 +77,5 @@ export type AdminTabParamList = {
   Payments: undefined;
   Transactions: undefined;
   Profile: undefined;
+  StoreHome: undefined;
 };

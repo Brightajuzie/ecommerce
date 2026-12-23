@@ -10,18 +10,19 @@ import { OrderDetailScreen } from "../screens/buyer/OrderDetailScreen";
 import { SetPasswordScreen } from "../screens/buyer/SetPasswordScreen";
 import { IdentityVerificationScreen } from "../screens/buyer/IdentityVerificationScreen";
 import { NotificationsScreen } from "../screens/buyer/NotificationsScreen";
+import { HeaderHomeButton, homeButtonLayout } from "./HomeButton";
 import type { BuyerStackParamList } from "./types";
 
 const Stack = createNativeStackNavigator<BuyerStackParamList>();
 
 export function BuyerNavigator() {
   return (
-    <Stack.Navigator>
+    <Stack.Navigator screenLayout={homeButtonLayout}>
       <Stack.Screen name="BuyerTabs" component={BuyerTabNavigator} options={{ headerShown: false }} />
       <Stack.Screen
         name="ProductDetail"
         component={ProductDetailScreen}
-        options={{ title: "Product" }}
+        options={{ title: "Product", headerRight: () => <HeaderHomeButton /> }}
       />
       <Stack.Screen name="Login" component={LoginScreen} options={{ headerShown: false }} />
       <Stack.Screen name="Register" component={RegisterScreen} options={{ headerShown: false }} />
@@ -34,7 +35,7 @@ export function BuyerNavigator() {
       <Stack.Screen
         name="PaymentWebView"
         component={PaymentWebViewScreen}
-        options={{ title: "Payment" }}
+        options={{ title: "Payment", headerRight: () => <HeaderHomeButton /> }}
       />
       <Stack.Screen
         name="OrderDetail"

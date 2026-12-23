@@ -6,11 +6,15 @@ import { MyProductsScreen } from "../screens/vendor/MyProductsScreen";
 import { VendorOrdersScreen } from "../screens/vendor/VendorOrdersScreen";
 import { WalletScreen } from "../screens/vendor/WalletScreen";
 import { ProfileScreen } from "../screens/buyer/ProfileScreen";
+import { useAuthStore } from "../store/authStore";
 import { useTheme } from "../theme/ThemeContext";
 import { ResponsiveTabBar } from "./ResponsiveTabBar";
 import type { VendorTabParamList } from "./types";
 
 const Tab = createBottomTabNavigator<VendorTabParamList>();
+
+// "Home" leaves for the store's Home page, so the tab itself never opens.
+const NoScreen = () => null;
 
 const TAB_ICONS: Record<keyof VendorTabParamList, keyof typeof Ionicons.glyphMap> = {
   Dashboard: "grid",
@@ -18,10 +22,12 @@ const TAB_ICONS: Record<keyof VendorTabParamList, keyof typeof Ionicons.glyphMap
   VendorOrders: "receipt",
   Wallet: "wallet",
   Profile: "person",
+  StoreHome: "home",
 };
 
 export function VendorTabNavigator() {
   const theme = useTheme();
+  const setViewAsBuyer = useAuthStore((s) => s.setViewAsBuyer);
   return (
     <Tab.Navigator
       tabBar={Platform.OS === "web" ? (props) => <ResponsiveTabBar {...props} /> : undefined}
@@ -44,6 +50,17 @@ export function VendorTabNavigator() {
       <Tab.Screen name="VendorOrders" component={VendorOrdersScreen} options={{ title: "Orders" }} />
       <Tab.Screen name="Wallet" component={WalletScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
+      <Tab.Screen
+        name="StoreHome"
+        component={NoScreen}
+        options={{ title: "Home" }}
+        listeners={{
+          tabPress: (e) => {
+            e.preventDefault();
+            setViewAsBuyer(true);
+          },
+        }}
+      />
     </Tab.Navigator>
   );
 }
