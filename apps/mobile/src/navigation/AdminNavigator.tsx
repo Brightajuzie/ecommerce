@@ -7,13 +7,14 @@ import { BroadcastMessageScreen } from "../screens/admin/BroadcastMessageScreen"
 import { ProductFormScreen } from "../screens/vendor/ProductFormScreen";
 import { IdentityVerificationScreen } from "../screens/buyer/IdentityVerificationScreen";
 import { NotificationsScreen } from "../screens/admin/NotificationsScreen";
+import { homeButtonLayout } from "./HomeButton";
 import type { AdminStackParamList } from "./types";
 
 const Stack = createNativeStackNavigator<AdminStackParamList>();
 
 export function AdminNavigator() {
   return (
-    <Stack.Navigator>
+    <Stack.Navigator screenLayout={homeButtonLayout}>
       <Stack.Screen name="AdminTabs" component={AdminTabNavigator} options={{ headerShown: false }} />
       <Stack.Screen name="SlideForm" component={SlideFormScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProductForm" component={ProductFormScreen} options={{ headerShown: false }} />

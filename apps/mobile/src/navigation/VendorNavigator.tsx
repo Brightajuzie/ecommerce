@@ -9,6 +9,7 @@ import { VendorPendingScreen } from "../screens/vendor/VendorPendingScreen";
 import { LivenessCheckScreen } from "../screens/vendor/LivenessCheckScreen";
 import { VendorChatScreen } from "../screens/vendor/VendorChatScreen";
 import { IdentityVerificationScreen } from "../screens/buyer/IdentityVerificationScreen";
+import { homeButtonLayout } from "./HomeButton";
 import type { VendorStackParamList } from "./types";
 
 const Stack = createNativeStackNavigator<VendorStackParamList>();
@@ -35,7 +36,7 @@ export function VendorNavigator() {
   // dashboard's post-5-products reminder banner), not just during
   // onboarding.
   return (
-    <Stack.Navigator>
+    <Stack.Navigator screenLayout={homeButtonLayout}>
       {isApproved ? (
         <>
           <Stack.Screen name="VendorTabs" component={VendorTabNavigator} options={{ headerShown: false }} />
