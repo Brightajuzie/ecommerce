@@ -1,5 +1,6 @@
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { AdminTabNavigator } from "./AdminTabNavigator";
+import { CategoryFormScreen } from "../screens/admin/CategoryFormScreen";
 import { SlideFormScreen } from "../screens/admin/SlideFormScreen";
 import { AdminUserFormScreen } from "../screens/admin/AdminUserFormScreen";
 import { AdminVendorChatScreen } from "../screens/admin/AdminVendorChatScreen";
@@ -17,6 +18,7 @@ export function AdminNavigator() {
     <Stack.Navigator screenLayout={homeButtonLayout}>
       <Stack.Screen name="AdminTabs" component={AdminTabNavigator} options={{ headerShown: false }} />
       <Stack.Screen name="SlideForm" component={SlideFormScreen} options={{ headerShown: false }} />
+      <Stack.Screen name="CategoryForm" component={CategoryFormScreen} options={{ headerShown: false }} />
       <Stack.Screen name="ProductForm" component={ProductFormScreen} options={{ headerShown: false }} />
       <Stack.Screen name="UserForm" component={AdminUserFormScreen} options={{ headerShown: false }} />
       <Stack.Screen name="VendorChat" component={AdminVendorChatScreen} options={{ headerShown: false }} />

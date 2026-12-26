@@ -55,6 +55,7 @@ export type VendorTabParamList = {
 export type AdminStackParamList = {
   AdminTabs: undefined;
   SlideForm: { slideId?: string } | undefined;
+  CategoryForm: { categoryId?: string } | undefined;
   ProductForm: { productId?: string } | undefined;
   UserForm: { userId?: string } | undefined;
   IdentityVerification: undefined;
@@ -68,6 +69,7 @@ export type AdminTabParamList = {
   PendingVendors: undefined;
   Users: undefined;
   Products: undefined;
+  Categories: undefined;
   StoreSettings: undefined;
   Slides: undefined;
   Withdrawals: undefined;

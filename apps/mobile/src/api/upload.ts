@@ -265,6 +265,10 @@ function compressImageWeb(
           reject(new Error("Canvas context unavailable"));
           return;
         }
+        // JPEG has no transparency; without this a transparent logo's
+        // background comes out black.
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, targetWidth, targetHeight);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(img, 0, 0, targetWidth, targetHeight);

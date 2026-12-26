@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Image, Platform, Pressable, Text, View, useWindowDimensions } from "react-native";
+import { Image, Platform, Pressable, ScrollView, Text, View, useWindowDimensions, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { UserRole } from "@ikaystores/shared";
@@ -49,6 +49,10 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
     brandRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
     brandLogo: { height: 36, width: 82 },
     navItemsRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4 },
+    // An admin has more tabs than fit on a laptop, so the tabs scroll and
+    // the store button beside them stays in view.
+    wideRight: { flexShrink: 1, flexDirection: "row" as const, alignItems: "center" as const, marginLeft: 12 },
+    navScroll: { flexGrow: 0, flexShrink: 1, scrollbarWidth: "thin" } as ViewStyle,
     navItemRow: {
       flexDirection: "row" as const,
       alignItems: "center" as const,
@@ -224,19 +228,21 @@ export function ResponsiveTabBar({ state, descriptors, navigation }: BottomTabBa
     return (
       <View style={[styles.barWide, { backgroundColor: theme.colors.surface }]}>
         {Brand}
-        <View style={styles.navItemsRow}>
-          {items.map((item) => renderItem(item, "row"))}
-          {PRIVACY_POLICY_URL && (
-            <Pressable
-              style={styles.navItemRow}
-              onPress={() => openLegalLink(PRIVACY_POLICY_URL)}
-              accessibilityRole="link"
-              accessibilityLabel="Privacy policy"
-            >
-              <Ionicons name="shield-checkmark-outline" size={18} color={theme.colors.textMuted} />
-              <Text style={[styles.navItemText, { color: theme.colors.textMuted }]}>Privacy</Text>
-            </Pressable>
-          )}
+        <View style={styles.wideRight}>
+          <ScrollView horizontal style={styles.navScroll} contentContainerStyle={styles.navItemsRow}>
+            {items.map((item) => renderItem(item, "row"))}
+            {PRIVACY_POLICY_URL && (
+              <Pressable
+                style={styles.navItemRow}
+                onPress={() => openLegalLink(PRIVACY_POLICY_URL)}
+                accessibilityRole="link"
+                accessibilityLabel="Privacy policy"
+              >
+                <Ionicons name="shield-checkmark-outline" size={18} color={theme.colors.textMuted} />
+                <Text style={[styles.navItemText, { color: theme.colors.textMuted }]}>Privacy</Text>
+              </Pressable>
+            )}
+          </ScrollView>
           {isAdmin && (
             <Pressable
               style={styles.roleSwitchButton}

@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Image, View, type ImageSourcePropType } from "react-native";
 import Svg, { G, Path } from "react-native-svg";
+import { optimizedImageUrl } from "../utils/image";
 
 const INK = "#2B2B2B";
 
@@ -25,8 +26,28 @@ const FALLBACK: ReactNode = (
   </>
 );
 
-/** Picture for a category tile, picked by category name. */
-export function CategoryArt({ name, size }: { name: string; size: number }) {
+/** A category's uploaded logo, or else a picture picked by its name. */
+export function CategoryArt({
+  name,
+  logoUrl,
+  size,
+}: {
+  name: string;
+  logoUrl?: string | null;
+  size: number;
+}) {
+  // The URL rather than a flag, so a replaced logo gets a fresh try.
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  if (logoUrl && logoUrl !== failedUrl) {
+    return (
+      <Image
+        source={{ uri: optimizedImageUrl(logoUrl, size * 2) }}
+        style={{ width: size, height: size, borderRadius: 10 }}
+        resizeMode="contain"
+        onError={() => setFailedUrl(logoUrl)}
+      />
+    );
+  }
   const image = IMAGES.find((i) => i.match.test(name));
   if (image) {
     return <Image source={image.source} style={{ width: size, height: size }} resizeMode="contain" />;

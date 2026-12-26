@@ -294,6 +294,13 @@ model Category {
   children Category[] @relation("CategoryToCategory")
   products Product[]
 
+  // Null falls back to the app's built-in picture for the name.
+  logoUrl   String?
+  sortOrder Int     @default(0)
+  // Hidden categories drop out of the store's category lists; their
+  // products are untouched.
+  isActive  Boolean @default(true)
+
   @@map("categories")
 }
 
