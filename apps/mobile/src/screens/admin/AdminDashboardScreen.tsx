@@ -292,6 +292,12 @@ export function AdminDashboardScreen() {
             </View>
             <Text style={styles.quickActionText}>Add product</Text>
           </Pressable>
+          <Pressable style={styles.quickAction} onPress={() => navigation.navigate("CategoryForm", undefined)}>
+            <View style={styles.quickActionIconWrap}>
+              <Ionicons name="pricetags" size={18} color={theme.primaryColor} />
+            </View>
+            <Text style={styles.quickActionText}>Add category</Text>
+          </Pressable>
           <Pressable style={styles.quickAction} onPress={() => navigation.navigate("StoreSettings")}>
             <View style={styles.quickActionIconWrap}>
               <Ionicons name="settings" size={18} color={theme.primaryColor} />

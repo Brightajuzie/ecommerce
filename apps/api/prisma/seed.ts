@@ -380,13 +380,6 @@ async function main() {
     });
   }
 
-  // Older seed runs created these categories before the catalog switched to an
-  // African-groceries focus — every product above has been reassigned off of
-  // them, so they're safe to drop now.
-  await prisma.category.deleteMany({
-    where: { slug: { in: ["electronics", "fashion", "groceries", "food-beverages", "home-living"] } },
-  });
-
   await prisma.user.upsert({
     where: { email: "buyer@ikaystores.dev" },
     update: { passwordHash: seedPasswordHash },

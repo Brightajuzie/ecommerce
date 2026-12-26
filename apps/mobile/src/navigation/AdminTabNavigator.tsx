@@ -6,6 +6,7 @@ import { AdminDashboardScreen } from "../screens/admin/AdminDashboardScreen";
 import { PendingVendorsScreen } from "../screens/admin/PendingVendorsScreen";
 import { AdminUsersScreen } from "../screens/admin/AdminUsersScreen";
 import { AdminProductsScreen } from "../screens/admin/AdminProductsScreen";
+import { AdminCategoriesScreen } from "../screens/admin/AdminCategoriesScreen";
 import { StoreSettingsScreen } from "../screens/admin/StoreSettingsScreen";
 import { SlidesScreen } from "../screens/admin/SlidesScreen";
 import { WithdrawalsScreen } from "../screens/admin/WithdrawalsScreen";
@@ -28,6 +29,7 @@ const TAB_ICONS: Record<keyof AdminTabParamList, keyof typeof Ionicons.glyphMap>
   PendingVendors: "checkmark-done",
   Users: "people",
   Products: "cube",
+  Categories: "pricetags",
   StoreSettings: "settings",
   Slides: "images",
   Withdrawals: "cash",
@@ -74,6 +76,7 @@ export function AdminTabNavigator() {
       )}
       {!isEditor && <Tab.Screen name="Users" component={AdminUsersScreen} />}
       <Tab.Screen name="Products" component={AdminProductsScreen} />
+      <Tab.Screen name="Categories" component={AdminCategoriesScreen} />
       <Tab.Screen name="StoreSettings" component={StoreSettingsScreen} options={{ title: "Settings" }} />
       <Tab.Screen name="Slides" component={SlidesScreen} />
       {!isEditor && <Tab.Screen name="Withdrawals" component={WithdrawalsScreen} />}

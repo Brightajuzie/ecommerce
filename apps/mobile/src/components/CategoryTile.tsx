@@ -59,7 +59,7 @@ export function CategoryTile({
       <View
         style={[styles.box, { backgroundColor: tint.fill, borderColor: tint.outline }, active && styles.boxActive]}
       >
-        <CategoryArt name={category.name} size={64} />
+        <CategoryArt name={category.name} logoUrl={category.logoUrl} size={64} />
       </View>
       <Text numberOfLines={3} style={[styles.label, active && styles.labelActive]}>
         {category.name.replace(/ Foods$/, "")}

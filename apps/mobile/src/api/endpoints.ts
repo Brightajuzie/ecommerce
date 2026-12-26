@@ -10,9 +10,11 @@ import type {
   BankDto,
   BroadcastMessageInput,
   CartDto,
+  AdminCategoryDto,
   CategoryDto,
   CheckLivenessInput,
   CheckoutInput,
+  CreateCategoryInput,
   CreateProductInput,
   CreateSlideInput,
   GatewaySettingsDto,
@@ -31,6 +33,7 @@ import type {
   ProductQueryInput,
   RegisterInput,
   RejectWithdrawalInput,
+  ReorderCategoriesInput,
   ReorderSlidesInput,
   RequestWithdrawalInput,
   SendVendorMessageInput,
@@ -39,6 +42,7 @@ import type {
   SettingsDto,
   SlideDto,
   UpdateCartItemInput,
+  UpdateCategoryInput,
   UpdateGatewaySettingsInput,
   UpdatePaymentSettingsInput,
   UpdateProductInput,
@@ -102,6 +106,14 @@ export const AdminUsersApi = {
 
 export const CategoriesApi = {
   list: () => apiClient.get<CategoryDto[]>("/categories").then((r) => r.data),
+  listAll: () => apiClient.get<AdminCategoryDto[]>("/categories/all").then((r) => r.data),
+  create: (input: CreateCategoryInput) =>
+    apiClient.post<CategoryDto>("/categories", input).then((r) => r.data),
+  update: (id: string, input: UpdateCategoryInput) =>
+    apiClient.patch<CategoryDto>(`/categories/${id}`, input).then((r) => r.data),
+  remove: (id: string) => apiClient.delete(`/categories/${id}`).then((r) => r.data),
+  reorder: (input: ReorderCategoriesInput) =>
+    apiClient.patch<AdminCategoryDto[]>("/categories/reorder", input).then((r) => r.data),
 };
 
 export const ProductsApi = {

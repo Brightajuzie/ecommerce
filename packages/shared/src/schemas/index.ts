@@ -4,6 +4,7 @@ export * from "./cart";
 export * from "./order";
 export * from "./address";
 export * from "./settings";
+export * from "./category";
 export * from "./slide";
 export * from "./kyc";
 export * from "./wallet";

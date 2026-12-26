@@ -116,6 +116,13 @@ export interface CategoryDto {
   name: string;
   slug: string;
   parentId: string | null;
+  logoUrl: string | null;
+  sortOrder: number;
+  isActive: boolean;
+}
+
+export interface AdminCategoryDto extends CategoryDto {
+  productCount: number;
 }
 
 export interface ProductDto {
