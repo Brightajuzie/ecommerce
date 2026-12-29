@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ProductStatus } from "../enums";
+import { ProductApprovalStatus, ProductStatus } from "../enums";
 
 export const createProductSchema = z.object({
   title: z.string().min(2).max(200),
@@ -23,6 +23,14 @@ export type CreateProductInput = z.infer<typeof createProductSchema>;
 
 export const updateProductSchema = createProductSchema.partial();
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+
+export const reviewProductSchema = z.object({
+  decision: z.enum([ProductApprovalStatus.APPROVED, ProductApprovalStatus.REJECTED]),
+  reason: z.string().max(500).optional(),
+  // The version the admin looked at — see ProductsService.review().
+  updatedAt: z.string().datetime(),
+});
+export type ReviewProductInput = z.infer<typeof reviewProductSchema>;
 
 export const productQuerySchema = z.object({
   search: z.string().optional(),

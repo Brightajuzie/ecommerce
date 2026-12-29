@@ -9,6 +9,7 @@ import { UserRole } from "@ikaystores/shared";
 import { AdminProductsApi, AdminUsersApi, NotificationsApi, VendorsApi, WalletApi } from "../../api/endpoints";
 import { useTheme } from "../../theme/ThemeContext";
 import { useThemedStyles } from "../../theme/useThemedStyles";
+import { usePendingProductCount } from "../../hooks/usePendingProductCount";
 import { useAuthStore } from "../../store/authStore";
 import type { AdminStackParamList, AdminTabParamList } from "../../navigation/types";
 
@@ -29,6 +30,7 @@ export function AdminDashboardScreen() {
     queryKey: ["adminDashboardProducts"],
     queryFn: () => AdminProductsApi.browse({ pageSize: 1 }),
   });
+  const pendingProductCount = usePendingProductCount();
   const usersQuery = useQuery({
     queryKey: ["adminDashboardUsers"],
     queryFn: () => AdminUsersApi.list({ pageSize: 1 }),
@@ -247,12 +249,25 @@ export function AdminDashboardScreen() {
             <Text style={styles.statLabel}>Total buyers &amp; vendors</Text>
           </Pressable>
 
-          <Pressable style={styles.statCard} onPress={() => navigation.navigate("Products")}>
+          <Pressable style={styles.statCard} onPress={() => navigation.navigate("Products", undefined)}>
             <View style={[styles.statIconWrap, { backgroundColor: theme.accentColor ?? theme.colors.placeholderBg }]}>
               <Ionicons name="cube" size={18} color={theme.primaryColor} />
             </View>
             <Text style={styles.statValue}>{productsQuery.data?.total ?? 0}</Text>
             <Text style={styles.statLabel}>Products listed store-wide</Text>
+          </Pressable>
+
+          <Pressable
+            style={styles.statCard}
+            onPress={() => navigation.navigate("Products", { filter: "pending" })}
+          >
+            <View style={[styles.statIconWrap, { backgroundColor: "#FEF3C7" }]}>
+              <Ionicons name="hourglass" size={18} color="#B45309" />
+            </View>
+            <Text style={[styles.statValue, pendingProductCount > 0 && styles.statAlertValue]}>
+              {pendingProductCount}
+            </Text>
+            <Text style={styles.statLabel}>Products awaiting approval</Text>
           </Pressable>
 
           <Pressable style={styles.statCard} onPress={() => navigation.navigate("Withdrawals")}>

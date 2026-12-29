@@ -68,7 +68,7 @@ export type AdminTabParamList = {
   Dashboard: undefined;
   PendingVendors: undefined;
   Users: undefined;
-  Products: undefined;
+  Products: { filter?: "pending" } | undefined;
   Categories: undefined;
   StoreSettings: undefined;
   Slides: undefined;

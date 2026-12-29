@@ -5,6 +5,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { VendorStatus, type VendorProfileDto } from "@ikaystores/shared";
+import { refreshVendors } from "../../api/cache";
 import { VendorsApi } from "../../api/endpoints";
 import { FormInput } from "../../components/FormInput";
 import { PrimaryButton } from "../../components/PrimaryButton";
@@ -166,13 +167,13 @@ function VendorCard({
 
   const approve = useMutation({
     mutationFn: () => VendorsApi.approve(vendor.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["allVendors"] }),
+    onSuccess: () => refreshVendors(queryClient),
     onError: (error: any) =>
       Alert.alert("Could not update vendor", error?.response?.data?.message ?? "Please try again."),
   });
   const suspend = useMutation({
     mutationFn: () => VendorsApi.suspend(vendor.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["allVendors"] }),
+    onSuccess: () => refreshVendors(queryClient),
     onError: (error: any) =>
       Alert.alert("Could not update vendor", error?.response?.data?.message ?? "Please try again."),
   });
@@ -184,7 +185,7 @@ function VendorCard({
         commissionRate: Number(commissionRate),
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["allVendors"] });
+      refreshVendors(queryClient);
       setIsEditing(false);
     },
     onError: (error: any) =>
@@ -192,7 +193,7 @@ function VendorCard({
   });
   const remove = useMutation({
     mutationFn: () => VendorsApi.remove(vendor.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["allVendors"] }),
+    onSuccess: () => refreshVendors(queryClient),
     onError: (error: any) =>
       Alert.alert(
         "Could not delete vendor",

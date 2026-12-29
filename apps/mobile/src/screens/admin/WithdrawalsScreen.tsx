@@ -25,7 +25,11 @@ export function WithdrawalsScreen() {
     queryFn: WalletApi.pendingWithdrawals,
   });
 
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: ["pendingWithdrawals"] });
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["pendingWithdrawals"] });
+    queryClient.invalidateQueries({ queryKey: ["platformWallet"] });
+    queryClient.invalidateQueries({ queryKey: ["adminTransactions"] });
+  };
 
   const approve = useMutation({
     mutationFn: (id: string) => WalletApi.approveWithdrawal(id),

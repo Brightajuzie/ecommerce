@@ -3,6 +3,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SlideDto } from "@ikaystores/shared";
+import { refreshSlides } from "../../api/cache";
 import { SlidesApi } from "../../api/endpoints";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { useTheme } from "../../theme/ThemeContext";
@@ -32,12 +33,15 @@ export function SlidesScreen() {
 
   const reorderMutation = useMutation({
     mutationFn: (orderedIds: string[]) => SlidesApi.reorder({ orderedIds }),
-    onSuccess: (data) => queryClient.setQueryData(["adminSlides"], data),
+    onSuccess: (data) => {
+      queryClient.setQueryData(["adminSlides"], data);
+      queryClient.invalidateQueries({ queryKey: ["slides"] });
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => SlidesApi.remove(id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["adminSlides"] }),
+    onSuccess: () => refreshSlides(queryClient),
   });
 
   const move = (slides: SlideDto[], index: number, direction: -1 | 1) => {

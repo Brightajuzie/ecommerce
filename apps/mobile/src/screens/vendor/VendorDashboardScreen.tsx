@@ -6,10 +6,11 @@ import type { CompositeNavigationProp } from "@react-navigation/native";
 import type { BottomTabNavigationProp } from "@react-navigation/bottom-tabs";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import { ProductStatus, VendorOrderStatus } from "@ikaystores/shared";
+import { VendorOrderStatus } from "@ikaystores/shared";
 import { OrdersApi, ProductsApi, UsersApi, VendorsApi, WalletApi } from "../../api/endpoints";
 import { useTheme } from "../../theme/ThemeContext";
 import { useThemedStyles } from "../../theme/useThemedStyles";
+import { listingState } from "../../utils/listingState";
 import type { VendorStackParamList, VendorTabParamList } from "../../navigation/types";
 
 const MAX_CONTENT_WIDTH = 900;
@@ -37,7 +38,7 @@ export function VendorDashboardScreen() {
     const orders = ordersQuery.data ?? [];
     return {
       productCount: products.length,
-      activeProductCount: products.filter((p) => p.status === ProductStatus.ACTIVE).length,
+      activeProductCount: products.filter((p) => listingState(p) === "LIVE").length,
       pendingOrderCount: orders.filter((o) => o.status === VendorOrderStatus.PENDING).length,
       inFlightOrderCount: orders.filter((o) =>
         [VendorOrderStatus.ACCEPTED, VendorOrderStatus.SHIPPED].includes(o.status),

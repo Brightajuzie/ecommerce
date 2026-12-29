@@ -34,6 +34,7 @@ import type {
   RegisterInput,
   RejectWithdrawalInput,
   ReorderCategoriesInput,
+  ReviewProductInput,
   ReorderSlidesInput,
   RequestWithdrawalInput,
   SendVendorMessageInput,
@@ -129,10 +130,12 @@ export const ProductsApi = {
 };
 
 export const AdminProductsApi = {
-  browse: (params: { search?: string; status?: string; vendorId?: string; page?: number; pageSize?: number }) =>
+  browse: (params: { search?: string; status?: string; approvalStatus?: string; vendorId?: string; page?: number; pageSize?: number }) =>
     apiClient.get<PaginatedResult<AdminProductDto>>("/products/admin", { params }).then((r) => r.data),
   update: (id: string, input: UpdateProductInput) =>
     apiClient.patch<ProductDto>(`/products/${id}`, input).then((r) => r.data),
+  review: (id: string, input: ReviewProductInput) =>
+    apiClient.patch<ProductDto>(`/products/${id}/review`, input).then((r) => r.data),
   remove: (id: string) => apiClient.delete(`/products/${id}`).then((r) => r.data),
 };
 

@@ -4,7 +4,8 @@ import { useRoute, useNavigation, type RouteProp } from "@react-navigation/nativ
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import { ProductStatus } from "@ikaystores/shared";
+import { ProductApprovalStatus, ProductStatus, UserRole } from "@ikaystores/shared";
+import { refreshProducts } from "../../api/cache";
 import { ProductsApi, CategoriesApi } from "../../api/endpoints";
 import { getErrorMessage } from "../../api/errorMessage";
 import { pickAndUploadImage, uploadWebFile, ImagePickerCancelledError } from "../../api/upload";
@@ -13,6 +14,7 @@ import { PrimaryButton } from "../../components/PrimaryButton";
 import { StatusBanner } from "../../components/StatusBanner";
 import { UploadProgressBar } from "../../components/UploadProgressBar";
 import { WebFileInputOverlay } from "../../components/WebFileInputOverlay";
+import { useAuthStore } from "../../store/authStore";
 import { useTheme } from "../../theme/ThemeContext";
 import { useThemedStyles } from "../../theme/useThemedStyles";
 import { optimizedImageUrl } from "../../utils/image";
@@ -38,6 +40,7 @@ export function ProductFormScreen() {
   const queryClient = useQueryClient();
   const theme = useTheme();
   const productId = route.params?.productId;
+  const isVendor = useAuthStore((s) => s.user?.role === UserRole.VENDOR);
 
   const categoriesQuery = useQuery({ queryKey: ["categories"], queryFn: CategoriesApi.list });
   const productQuery = useQuery({
@@ -138,6 +141,7 @@ export function ProductFormScreen() {
     chip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.surfaceAlt },
     chipText: { color: colors.textSecondary, fontWeight: "600" as const },
     chipTextActive: { color: "#fff" },
+    reviewNote: { fontSize: 13, color: colors.textMuted, lineHeight: 18, marginBottom: 14 },
     deleteButtonWrap: { marginTop: 12 },
   }));
 
@@ -210,12 +214,11 @@ export function ProductFormScreen() {
       };
       return productId ? ProductsApi.update(productId, payload) : ProductsApi.create(payload);
     },
-    onSuccess: () => {
-      // Invalidates both possible list caches — a no-op for whichever one
-      // isn't populated, since this screen is reached from either the
-      // vendor's "My products" list or the admin products list.
-      queryClient.invalidateQueries({ queryKey: ["myProducts"] });
-      queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
+    onSuccess: (saved) => {
+      // Reopening this form must start from what was just saved, never from
+      // an older cached copy that would overwrite it on the next save.
+      queryClient.setQueryData(["product", saved.id], saved);
+      refreshProducts(queryClient);
       navigation.goBack();
     },
     onError: (error: any) => {
@@ -226,9 +229,12 @@ export function ProductFormScreen() {
   const deleteMutation = useMutation({
     mutationFn: () => ProductsApi.remove(productId as string),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["myProducts"] });
-      queryClient.invalidateQueries({ queryKey: ["adminProducts"] });
       navigation.goBack();
+      queryClient.removeQueries({ queryKey: ["product", productId] });
+      refreshProducts(queryClient);
+    },
+    onError: (error: unknown) => {
+      setErrorMessage(getErrorMessage(error, "Could not delete product. Please try again."));
     },
   });
 
@@ -242,6 +248,14 @@ export function ProductFormScreen() {
           <Text style={styles.title}>{productId ? "Edit product" : "New product"}</Text>
         </View>
 
+        {productQuery.data?.approvalStatus === ProductApprovalStatus.REJECTED && (
+          <StatusBanner
+            type="error"
+            message={`Not approved: ${productQuery.data.rejectionReason ?? "see the store admin."}${
+              isVendor ? "\nFix it and save to send it for review again." : ""
+            }`}
+          />
+        )}
         {errorMessage && <StatusBanner type="error" message={errorMessage} />}
         {successMessage && <StatusBanner type="success" message={successMessage} />}
 
@@ -350,6 +364,14 @@ export function ProductFormScreen() {
             ))}
           </View>
         </View>
+
+        {isVendor && (
+          <Text style={styles.reviewNote}>
+            {productQuery.data?.approvalStatus === ProductApprovalStatus.APPROVED
+              ? "Changing the title, description, photos, category, size or brand takes this product off the store until an admin approves it again. Price and stock changes go live straight away."
+              : "An admin checks every product before it appears in the store. Set the status to ACTIVE to send it for review."}
+          </Text>
+        )}
 
         <PrimaryButton
           title="Save product"

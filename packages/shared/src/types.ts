@@ -3,6 +3,7 @@ import {
   OrderStatus,
   PaymentProvider,
   PaymentStatus,
+  ProductApprovalStatus,
   ProductStatus,
   UserRole,
   VendorOrderStatus,
@@ -136,6 +137,8 @@ export interface ProductDto {
   stock: number;
   images: string[];
   status: ProductStatus;
+  approvalStatus: ProductApprovalStatus;
+  rejectionReason?: string | null;
   weight: string | null;
   brand: string | null;
   sku: string | null;
@@ -369,4 +372,5 @@ export interface AdminUserDto {
 
 export interface AdminProductDto extends ProductDto {
   vendor: { businessName: string };
+  updatedAt: string;
 }

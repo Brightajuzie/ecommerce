@@ -13,6 +13,7 @@ import { WithdrawalsScreen } from "../screens/admin/WithdrawalsScreen";
 import { PaymentSettingsScreen } from "../screens/admin/PaymentSettingsScreen";
 import { AdminTransactionsScreen } from "../screens/admin/AdminTransactionsScreen";
 import { ProfileScreen } from "../screens/buyer/ProfileScreen";
+import { usePendingProductCount } from "../hooks/usePendingProductCount";
 import { useAuthStore } from "../store/authStore";
 import { useTheme } from "../theme/ThemeContext";
 import { ResponsiveTabBar } from "./ResponsiveTabBar";
@@ -51,6 +52,8 @@ export function AdminTabNavigator() {
   const setViewAsBuyer = useAuthStore((s) => s.setViewAsBuyer);
   const isEditor = useAuthStore((s) => s.user?.role === UserRole.EDITOR);
 
+  const pendingProducts = usePendingProductCount();
+
   return (
     <Tab.Navigator
       tabBar={Platform.OS === "web" ? (props) => <ResponsiveTabBar {...props} /> : undefined}
@@ -75,7 +78,11 @@ export function AdminTabNavigator() {
         <Tab.Screen name="PendingVendors" component={PendingVendorsScreen} options={{ title: "Vendors" }} />
       )}
       {!isEditor && <Tab.Screen name="Users" component={AdminUsersScreen} />}
-      <Tab.Screen name="Products" component={AdminProductsScreen} />
+      <Tab.Screen
+        name="Products"
+        component={AdminProductsScreen}
+        options={{ tabBarBadge: pendingProducts || undefined }}
+      />
       <Tab.Screen name="Categories" component={AdminCategoriesScreen} />
       <Tab.Screen name="StoreSettings" component={StoreSettingsScreen} options={{ title: "Settings" }} />
       <Tab.Screen name="Slides" component={SlidesScreen} />

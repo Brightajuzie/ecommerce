@@ -1,4 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
+import { UserRole } from "@ikaystores/shared";
 import { useAuthStore } from "../store/authStore";
 
 const PRODUCTION_API_URL = "https://ikaystores-api.onrender.com/api/v1";
@@ -37,9 +38,15 @@ function isRetryableLoadError(error: AxiosError): boolean {
 }
 
 apiClient.interceptors.request.use((config) => {
-  const { accessToken } = useAuthStore.getState();
+  const { accessToken, user } = useAuthStore.getState();
   if (accessToken) {
     config.headers.Authorization = `Bearer ${accessToken}`;
+    // Public lists are cached by the browser for up to a minute. Fine for
+    // shoppers, but staff and vendors edit this data and must see their own
+    // changes straight away.
+    if (user && user.role !== UserRole.BUYER) {
+      config.headers["Cache-Control"] = "no-cache";
+    }
   }
   return config;
 });

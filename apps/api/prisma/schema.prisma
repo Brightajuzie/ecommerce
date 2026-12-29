@@ -38,6 +38,14 @@ enum VendorStatus {
   SUSPENDED
 }
 
+// Set by an admin, separately from ProductStatus (the vendor's own choice).
+// Buyers only see a product that is both ACTIVE and APPROVED.
+enum ProductApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum ProductStatus {
   DRAFT
   ACTIVE
@@ -315,6 +323,10 @@ model Product {
   stock       Int           @default(0)
   images      String[]
   status      ProductStatus @default(DRAFT)
+
+  approvalStatus  ProductApprovalStatus @default(PENDING)
+  rejectionReason String?
+
   // Free-text so a vendor can enter whatever unit makes sense for the
   // product (e.g. "5kg", "500g", "1 Litre", "Pack of 10") without a rigid
   // unit dropdown.

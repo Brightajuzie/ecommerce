@@ -3,32 +3,19 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
-import { ProductStatus } from "@ikaystores/shared";
 import type { ProductDto } from "@ikaystores/shared";
 import { ProductsApi } from "../../api/endpoints";
 import { PrimaryButton } from "../../components/PrimaryButton";
 import { useTheme } from "../../theme/ThemeContext";
 import { useThemedStyles } from "../../theme/useThemedStyles";
+import { LISTING_LABELS, listingColors, listingState } from "../../utils/listingState";
 import type { VendorStackParamList } from "../../navigation/types";
 
 const MAX_CONTENT_WIDTH = 900;
 
-const STATUS_STYLES_LIGHT: Record<ProductStatus, { bg: string; fg: string }> = {
-  [ProductStatus.ACTIVE]: { bg: "#DCFCE7", fg: "#15803D" },
-  [ProductStatus.DRAFT]: { bg: "#F3F4F6", fg: "#6B7280" },
-  [ProductStatus.ARCHIVED]: { bg: "#FEE2E2", fg: "#B91C1C" },
-};
-
-const STATUS_STYLES_DARK: Record<ProductStatus, { bg: string; fg: string }> = {
-  [ProductStatus.ACTIVE]: { bg: "#0F3D22", fg: "#4ADE80" },
-  [ProductStatus.DRAFT]: { bg: "#212823", fg: "#9CA3AF" },
-  [ProductStatus.ARCHIVED]: { bg: "#450A0A", fg: "#F87171" },
-};
-
 export function MyProductsScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<VendorStackParamList>>();
   const theme = useTheme();
-  const statusStyles = theme.scheme === "dark" ? STATUS_STYLES_DARK : STATUS_STYLES_LIGHT;
   const productsQuery = useQuery({ queryKey: ["myProducts"], queryFn: ProductsApi.listMine });
   const styles = useThemedStyles((colors) => ({
     container: { flex: 1, backgroundColor: colors.background, paddingTop: 60 },
@@ -63,6 +50,7 @@ export function MyProductsScreen() {
     metaRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, marginTop: 6 },
     statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
     statusPillText: { fontSize: 10, fontWeight: "800" as const, textTransform: "uppercase" as const },
+    rejection: { fontSize: 12, color: colors.danger, marginTop: 6 },
     stockText: { fontSize: 12, color: colors.textMuted },
     stockTextEmpty: { color: colors.danger, fontWeight: "700" as const },
   }));
@@ -98,7 +86,8 @@ export function MyProductsScreen() {
             </View>
           }
           renderItem={({ item }) => {
-            const statusStyle = statusStyles[item.status];
+            const state = listingState(item);
+            const statusStyle = listingColors(state, theme.colors);
             const outOfStock = item.stock === 0;
             return (
               <View style={styles.centeredColumn}>
@@ -116,12 +105,15 @@ export function MyProductsScreen() {
                     </Text>
                     <View style={styles.metaRow}>
                       <View style={[styles.statusPill, { backgroundColor: statusStyle.bg }]}>
-                        <Text style={[styles.statusPillText, { color: statusStyle.fg }]}>{item.status}</Text>
+                        <Text style={[styles.statusPillText, { color: statusStyle.fg }]}>{LISTING_LABELS[state]}</Text>
                       </View>
                       <Text style={[styles.stockText, outOfStock && styles.stockTextEmpty]}>
                         {outOfStock ? "Out of stock" : `${item.stock} in stock`}
                       </Text>
                     </View>
+                    {state === "REJECTED" && item.rejectionReason ? (
+                      <Text style={styles.rejection}>{item.rejectionReason}</Text>
+                    ) : null}
                   </View>
                   <Ionicons name="chevron-forward" size={20} color={theme.colors.textFaint} />
                 </Pressable>

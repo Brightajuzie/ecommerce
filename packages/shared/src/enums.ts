@@ -19,6 +19,13 @@ export enum VendorStatus {
   SUSPENDED = "SUSPENDED",
 }
 
+// Set by an admin; buyers only see products that are ACTIVE and APPROVED.
+export enum ProductApprovalStatus {
+  PENDING = "PENDING",
+  APPROVED = "APPROVED",
+  REJECTED = "REJECTED",
+}
+
 export enum ProductStatus {
   DRAFT = "DRAFT",
   ACTIVE = "ACTIVE",
