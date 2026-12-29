@@ -90,8 +90,8 @@ export function WalletScreen() {
   const debitColors =
     theme.scheme === "dark" ? { bg: "#3A1518", fg: "#F87171" } : { bg: "#FEF2F2", fg: "#DC2626" };
 
-  const vendorQuery = useQuery({ queryKey: ["vendorProfile"], queryFn: VendorsApi.me });
-  const walletQuery = useQuery({ queryKey: ["wallet"], queryFn: WalletApi.me });
+  const vendorQuery = useQuery({ queryKey: ["vendorMe"], queryFn: VendorsApi.me });
+  const walletQuery = useQuery({ queryKey: ["myWallet"], queryFn: WalletApi.me });
   const banksQuery = useQuery({
     queryKey: ["banks"],
     queryFn: VendorsApi.listBanks,
@@ -109,7 +109,7 @@ export function WalletScreen() {
         accountNumber,
       }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["vendorProfile"] });
+      queryClient.invalidateQueries({ queryKey: ["vendorMe"] });
       setSelectedBank(null);
       setAccountNumber("");
     },
@@ -124,7 +124,7 @@ export function WalletScreen() {
   const requestWithdrawal = useMutation({
     mutationFn: () => WalletApi.requestWithdrawal({ amount: Number(withdrawAmount) }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["wallet"] });
+      queryClient.invalidateQueries({ queryKey: ["myWallet"] });
       setWithdrawAmount("");
       Alert.alert("Withdrawal requested", "An admin will review your request shortly.");
     },

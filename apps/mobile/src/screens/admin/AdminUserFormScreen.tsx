@@ -5,6 +5,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { UserRole } from "@ikaystores/shared";
+import { refreshUsers } from "../../api/cache";
 import { AdminUsersApi } from "../../api/endpoints";
 import { getErrorMessage } from "../../api/errorMessage";
 import { FormInput } from "../../components/FormInput";
@@ -159,8 +160,7 @@ export function AdminUserFormScreen() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
-      queryClient.invalidateQueries({ queryKey: ["adminUser", userId] });
+      refreshUsers(queryClient);
       navigation.goBack();
     },
     onError: (error: unknown) => {

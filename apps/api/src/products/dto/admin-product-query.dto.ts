@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { Type } from "class-transformer";
 import { IsEnum, IsNumber, IsOptional, IsString, IsUUID, Max, Min } from "class-validator";
-import { ProductStatus } from "@prisma/client";
+import { ProductApprovalStatus, ProductStatus } from "@prisma/client";
 
 export class AdminProductQueryDto {
   @ApiPropertyOptional()
@@ -13,6 +13,11 @@ export class AdminProductQueryDto {
   @IsOptional()
   @IsEnum(ProductStatus)
   status?: ProductStatus;
+
+  @ApiPropertyOptional({ enum: ProductApprovalStatus })
+  @IsOptional()
+  @IsEnum(ProductApprovalStatus)
+  approvalStatus?: ProductApprovalStatus;
 
   @ApiPropertyOptional()
   @IsOptional()

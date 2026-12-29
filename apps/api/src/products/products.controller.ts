@@ -8,11 +8,14 @@ import {
   Patch,
   Post,
   Query,
+  Res,
   UseGuards,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { UserRole } from "@prisma/client";
+import type { Response } from "express";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
+import { OptionalJwtAuthGuard } from "../auth/guards/optional-jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
 import { Roles } from "../common/decorators/roles.decorator";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
@@ -22,6 +25,7 @@ import { CreateProductDto } from "./dto/create-product.dto";
 import { UpdateProductDto } from "./dto/update-product.dto";
 import { ProductQueryDto } from "./dto/product-query.dto";
 import { AdminProductQueryDto } from "./dto/admin-product-query.dto";
+import { ReviewProductDto } from "./dto/review-product.dto";
 
 @ApiTags("products")
 @Controller("products")
@@ -58,10 +62,32 @@ export class ProductsController {
     return this.productsService.browseForAdmin(query);
   }
 
+  // Public, but a signed-in owner or admin can also open a product that is
+  // still waiting for approval — so only signed-out responses are cacheable.
+  @UseGuards(OptionalJwtAuthGuard)
   @Get(":id")
-  @Header("Cache-Control", "public, max-age=30, stale-while-revalidate=60")
-  findOne(@Param("id") id: string) {
-    return this.productsService.findOne(id);
+  async findOne(
+    @Param("id") id: string,
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const product = await this.productsService.findOne(id, user);
+    res.vary("Authorization");
+    res.setHeader(
+      "Cache-Control",
+      user
+        ? "private, no-cache"
+        : "public, max-age=30, stale-while-revalidate=60",
+    );
+    return product;
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.EDITOR, UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @Patch(":id/review")
+  review(@Param("id") id: string, @Body() dto: ReviewProductDto) {
+    return this.productsService.review(id, dto);
   }
 
   @ApiBearerAuth()

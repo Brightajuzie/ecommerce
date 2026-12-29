@@ -4,7 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { Prisma, VendorOrderStatus } from "@prisma/client";
+import {
+  Prisma,
+  ProductApprovalStatus,
+  VendorOrderStatus,
+} from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { PaymentSettingsService } from "../payment-settings/payment-settings.service";
 import { WalletsService } from "../wallets/wallets.service";
@@ -59,6 +63,13 @@ export class OrdersService {
     }
 
     for (const item of cart.items) {
+      // Approval can be withdrawn (or an edit sent back for review) after the
+      // product was already added to someone's cart.
+      if (item.product.approvalStatus !== ProductApprovalStatus.APPROVED) {
+        throw new BadRequestException(
+          `"${item.product.title}" is not available right now. Remove it from your cart to continue.`,
+        );
+      }
       if (item.product.stock < item.quantity) {
         throw new BadRequestException(
           `Insufficient stock for "${item.product.title}"`,

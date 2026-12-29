@@ -229,6 +229,7 @@ export function PaymentSettingsScreen() {
     mutationFn: () => WalletApi.withdrawFromPlatform({ amount: Number(withdrawAmount) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["platformWallet"] });
+      queryClient.invalidateQueries({ queryKey: ["adminTransactions"] });
       setWithdrawAmount("");
       Alert.alert("Withdrawal initiated", "Check the transaction history for status.");
     },

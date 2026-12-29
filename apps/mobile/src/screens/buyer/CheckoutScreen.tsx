@@ -6,6 +6,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AddressDto } from "@ikaystores/shared";
 import { PaymentProvider } from "@ikaystores/shared";
+import { refreshAfterCheckout } from "../../api/cache";
 import { CartApi, UsersApi, OrdersApi, PaymentsApi, SettingsApi } from "../../api/endpoints";
 import { getErrorMessage } from "../../api/errorMessage";
 import { PrimaryButton } from "../../components/PrimaryButton";
@@ -156,7 +157,7 @@ export function CheckoutScreen() {
       return { order, payment };
     },
     onSuccess: ({ order, payment }) => {
-      queryClient.invalidateQueries({ queryKey: ["cart"] });
+      refreshAfterCheckout(queryClient);
       if (payment.checkoutUrl && Platform.OS === "web") {
         // See utils/payment.ts — react-native-webview has no web build at
         // all, so a real new tab (not an in-app WebView) is the only option

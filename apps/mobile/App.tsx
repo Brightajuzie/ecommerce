@@ -1,7 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { clearPrivateData } from "./src/api/cache";
 import { RootNavigator } from "./src/navigation/RootNavigator";
 import { useAuthStore } from "./src/store/authStore";
 import { useGuestCartStore } from "./src/store/guestCartStore";
@@ -15,6 +16,19 @@ const queryClient = new QueryClient({
 
 function AppContent() {
   const theme = useTheme();
+  const userId = useAuthStore((s) => s.user?.id);
+  const previousUserId = useRef(userId);
+
+  // Signing out or switching account must not leave the last person's orders,
+  // wallet or products on screen for the next one. Runs after the old screens
+  // are gone, so nothing refetches for them.
+  useEffect(() => {
+    if (previousUserId.current && previousUserId.current !== userId) {
+      clearPrivateData(queryClient);
+    }
+    previousUserId.current = userId;
+  }, [userId]);
+
   return (
     <>
       <RootNavigator />

@@ -1,4 +1,4 @@
-import { PrismaClient, UserRole, VendorStatus, ProductStatus } from "@prisma/client";
+import { PrismaClient, UserRole, VendorStatus, ProductApprovalStatus, ProductStatus } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
@@ -376,6 +376,7 @@ async function main() {
         stock: product.stock,
         images: product.images,
         status: ProductStatus.ACTIVE,
+        approvalStatus: ProductApprovalStatus.APPROVED,
       },
     });
   }
