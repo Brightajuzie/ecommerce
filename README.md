@@ -104,8 +104,9 @@ checkout URL, the mobile app opens it in a WebView, and the gateway's server-to-
 (not the browser redirect) is the source of truth for marking an order paid.
 
 - **Flutterwave** — uses the Standard Checkout v3 API (`/v3/payments`, secret-key Bearer auth).
-  Webhook signature is verified per Flutterwave's currently documented scheme: HMAC-SHA256 over
-  the raw request body, base64-encoded, compared against the `flutterwave-signature` header. Set
+  Point the dashboard's webhook URL at `/api/v1/payments/webhook/flutterwave`; it handles both
+  payments and vendor payouts. v3 webhooks carry your secret hash in the `verif-hash` header; the
+  v4 scheme (HMAC-SHA256 in `flutterwave-signature`) is accepted too. Set
   `FLW_SECRET_KEY`, `FLW_PUBLIC_KEY`, and `FLW_WEBHOOK_HASH` (the secret hash you configure as
   your webhook secret in the Flutterwave dashboard) in `apps/api/.env`.
 - **Opay** — uses the Cashier Checkout "create order" API. Webhook signature is verified via

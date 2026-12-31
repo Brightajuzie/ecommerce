@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { ProductApprovalStatus, ProductStatus, UserRole } from "@ikaystores/shared";
 import { refreshProducts } from "../../api/cache";
-import { ProductsApi, CategoriesApi } from "../../api/endpoints";
+import { ProductsApi, CategoriesApi, VendorsApi } from "../../api/endpoints";
 import { getErrorMessage } from "../../api/errorMessage";
 import { pickAndUploadImage, uploadWebFile, ImagePickerCancelledError } from "../../api/upload";
 import { FormInput } from "../../components/FormInput";
@@ -57,6 +57,14 @@ export function ProductFormScreen() {
   const [brand, setBrand] = useState("");
   const [sku, setSku] = useState("");
   const [images, setImages] = useState<string[]>([]);
+  // Admins add products on behalf of a shop, so they pick which one.
+  const needsShop = !isVendor && !productId;
+  const vendorsQuery = useQuery({
+    queryKey: ["vendors"],
+    queryFn: VendorsApi.listApproved,
+    enabled: needsShop,
+  });
+  const [vendorId, setVendorId] = useState<string | null>(null);
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [status, setStatus] = useState<ProductStatus>(ProductStatus.ACTIVE);
   const [uploading, setUploading] = useState(false);
@@ -212,7 +220,7 @@ export function ProductFormScreen() {
         categoryId: categoryId as string,
         status,
       };
-      return productId ? ProductsApi.update(productId, payload) : ProductsApi.create(payload);
+      return productId ? ProductsApi.update(productId, payload) : ProductsApi.create(needsShop && vendorId ? { ...payload, vendorId } : payload);
     },
     onSuccess: (saved) => {
       // Reopening this form must start from what was just saved, never from
@@ -258,6 +266,29 @@ export function ProductFormScreen() {
         )}
         {errorMessage && <StatusBanner type="error" message={errorMessage} />}
         {successMessage && <StatusBanner type="success" message={successMessage} />}
+
+        {needsShop && (
+          <View style={styles.card}>
+            <Text style={styles.sectionLabel}>Shop</Text>
+            {vendorsQuery.isError && <Text style={styles.photoHint}>Couldn't load the shops. Go back and try again.</Text>}
+            <View style={styles.chipRow}>
+              {(vendorsQuery.data ?? []).map((vendor) => (
+                <Pressable
+                  key={vendor.id}
+                  style={[styles.chip, vendorId === vendor.id && { backgroundColor: theme.primaryColor }]}
+                  onPress={() => setVendorId(vendor.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: vendorId === vendor.id }}
+                  accessibilityLabel={vendor.businessName}
+                >
+                  <Text style={[styles.chipText, vendorId === vendor.id && styles.chipTextActive]}>
+                    {vendor.businessName}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        )}
 
         <View style={styles.card}>
           <FormInput label="Title" value={title} onChangeText={setTitle} />
@@ -383,6 +414,7 @@ export function ProductFormScreen() {
             !price ||
             !stock ||
             !categoryId ||
+            (needsShop && !vendorId) ||
             images.length < MIN_PRODUCT_IMAGES
           }
         />

@@ -5,6 +5,7 @@ import {
   Headers,
   Param,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -49,13 +50,13 @@ export class PaymentsController {
   @Post("webhook/flutterwave")
   handleFlutterwaveWebhook(
     @Req() req: Request & { rawBody?: Buffer },
-    @Headers("verif-hash") legacyHash: string | undefined,
+    @Headers("verif-hash") secretHash: string | undefined,
     @Headers("flutterwave-signature") signature: string | undefined,
     @Body() body: FlutterwaveWebhookBody,
   ) {
     return this.paymentsService.handleFlutterwaveWebhook(
       req.rawBody ?? Buffer.from(JSON.stringify(body)),
-      signature ?? legacyHash,
+      { signature, secretHash },
       body,
     );
   }
@@ -69,17 +70,25 @@ export class PaymentsController {
    * Browser-redirect landing page after the hosted checkout completes. The
    * mobile app's WebView intercepts navigation to this URL before it fully
    * loads; this page is a plain-HTML fallback for anyone who lands on it
-   * directly. The webhook (not this page) is the source of truth for status.
+   * directly. Nothing in the URL is trusted: the reference is only used to
+   * ask the gateway for the real result, in case its webhook is late.
    */
   @Get("redirect/:provider")
-  redirectLanding(@Res() res: Response, @Param("provider") provider: string) {
+  async redirectLanding(
+    @Res() res: Response,
+    @Param("provider") provider: string,
+    @Query("reference") reference?: string,
+  ) {
+    if (provider === "flutterwave" && typeof reference === "string") {
+      await this.paymentsService.reconcile(reference);
+    }
     res
       .status(200)
       .type("html")
       .send(
         `<!doctype html><html><body style="font-family: sans-serif; text-align: center; padding-top: 3rem;">` +
-          `<h2>Payment ${provider} received</h2>` +
-          `<p>You can close this window and return to the app.</p>` +
+          `<h2>Thank you</h2>` +
+          `<p>You can close this window and return to the app to see your order's status.</p>` +
           `</body></html>`,
       );
   }

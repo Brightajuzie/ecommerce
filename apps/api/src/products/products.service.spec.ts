@@ -62,7 +62,11 @@ describe("ProductsService approval", () => {
     await service.browse({});
     expect(product.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { status: "ACTIVE", approvalStatus: "APPROVED" },
+        where: {
+          status: "ACTIVE",
+          approvalStatus: "APPROVED",
+          vendor: { status: "APPROVED" },
+        },
       }),
     );
   });

@@ -21,7 +21,7 @@ import { Roles } from "../common/decorators/roles.decorator";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import type { AuthenticatedUser } from "../auth/types/authenticated-user.type";
 import { ProductsService } from "./products.service";
-import { CreateProductDto } from "./dto/create-product.dto";
+import { CreateProductRequestDto } from "./dto/create-product.dto";
 import { UpdateProductDto } from "./dto/update-product.dto";
 import { ProductQueryDto } from "./dto/product-query.dto";
 import { AdminProductQueryDto } from "./dto/admin-product-query.dto";
@@ -92,13 +92,18 @@ export class ProductsController {
 
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.VENDOR)
+  @Roles(
+    UserRole.VENDOR,
+    UserRole.EDITOR,
+    UserRole.ADMIN,
+    UserRole.SUPER_ADMIN,
+  )
   @Post()
   create(
     @CurrentUser() user: AuthenticatedUser,
-    @Body() dto: CreateProductDto,
+    @Body() dto: CreateProductRequestDto,
   ) {
-    return this.productsService.create(user.userId, dto);
+    return this.productsService.create(user.userId, dto, user.role);
   }
 
   @ApiBearerAuth()

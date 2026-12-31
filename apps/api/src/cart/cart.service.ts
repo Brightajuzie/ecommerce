@@ -3,7 +3,11 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { ProductApprovalStatus, ProductStatus } from "@prisma/client";
+import {
+  ProductApprovalStatus,
+  ProductStatus,
+  VendorStatus,
+} from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AddCartItemDto } from "./dto/add-cart-item.dto";
 import { UpdateCartItemDto } from "./dto/update-cart-item.dto";
@@ -34,11 +38,13 @@ export class CartService {
     const cart = await this.getOrCreateCart(userId);
     const product = await this.prisma.product.findUnique({
       where: { id: dto.productId },
+      include: { vendor: { select: { status: true } } },
     });
     if (
       !product ||
       product.status !== ProductStatus.ACTIVE ||
-      product.approvalStatus !== ProductApprovalStatus.APPROVED
+      product.approvalStatus !== ProductApprovalStatus.APPROVED ||
+      product.vendor.status !== VendorStatus.APPROVED
     ) {
       throw new NotFoundException("Product not found");
     }

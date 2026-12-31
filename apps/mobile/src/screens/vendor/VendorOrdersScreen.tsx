@@ -1,8 +1,9 @@
-import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Pressable, Text, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { VendorOrderStatus } from "@ikaystores/shared";
 import type { UpdateVendorOrderStatusInput, VendorOrderDto } from "@ikaystores/shared";
+import { getErrorMessage } from "../../api/errorMessage";
 import { OrdersApi } from "../../api/endpoints";
 import { useTheme } from "../../theme/ThemeContext";
 import { useThemedStyles } from "../../theme/useThemedStyles";
@@ -75,7 +76,14 @@ export function VendorOrdersScreen() {
   const advanceStatus = useMutation({
     mutationFn: ({ id, status }: { id: string; status: UpdateVendorOrderStatusInput["status"] }) =>
       OrdersApi.updateVendorOrderStatus(id, { status }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["vendorOrders"] }),
+    // Delivering an order pays the vendor's wallet. Refreshed after an error
+    // too, since that usually means the order had already moved on.
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["vendorOrders"] });
+      queryClient.invalidateQueries({ queryKey: ["myWallet"] });
+    },
+    onError: (error) =>
+      Alert.alert("Could not update order", getErrorMessage(error, "Please try again.")),
   });
 
   if (ordersQuery.isLoading) {
@@ -125,6 +133,7 @@ export function VendorOrdersScreen() {
                 {nextStatus && (
                   <Pressable
                     style={[styles.actionButton, { backgroundColor: theme.primaryColor }]}
+                    disabled={advanceStatus.isPending}
                     onPress={() => advanceStatus.mutate({ id: item.id, status: nextStatus })}
                   >
                     <Text style={styles.actionButtonText}>Mark as {nextStatus}</Text>

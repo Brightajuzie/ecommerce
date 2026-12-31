@@ -13,11 +13,14 @@ import {
   PaymentStatus,
   Prisma,
   VendorOrderStatus,
-  WalletTransactionType,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { EmailService } from "../email/email.service";
 import { NotificationsService } from "../notifications/notifications.service";
+import {
+  FlutterwaveTransferWebhookPayload,
+  WalletsService,
+} from "../wallets/wallets.service";
 import { FlutterwaveService } from "./flutterwave/flutterwave.service";
 import { OpayService, OpayCallbackPayload } from "./opay/opay.service";
 import { InitiatePaymentDto } from "./dto/initiate-payment.dto";
@@ -33,6 +36,18 @@ export interface OpayWebhookBody {
   type: string;
 }
 
+// "pending" covers anything the gateway hasn't settled yet: nothing is
+// recorded for it, a later webhook or reconcile() picks up the result.
+type PaymentOutcome = "successful" | "failed" | "pending";
+
+// Values typed by vendors and buyers end up in the HTML receipt.
+const escapeHtml = (value: string) =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
 @Injectable()
 export class PaymentsService {
   private readonly logger = new Logger(PaymentsService.name);
@@ -44,6 +59,7 @@ export class PaymentsService {
     private readonly opay: OpayService,
     private readonly notificationsService: NotificationsService,
     private readonly emailService: EmailService,
+    private readonly walletsService: WalletsService,
   ) {}
 
   async initiate(userId: string, dto: InitiatePaymentDto) {
@@ -140,35 +156,37 @@ export class PaymentsService {
     const reference = `COD-${order.id}-${Date.now()}`;
     const amount = Number(order.totalAmount);
 
-    await this.prisma.payment.create({
-      data: {
-        orderId: order.id,
-        provider: PaymentProvider.COD,
-        providerReference: reference,
-        amount,
-        currency: order.currency,
-        status: PaymentStatus.SUCCESSFUL,
+    await this.prisma.$transaction(
+      async (tx) => {
+        // Only one confirmation can win, e.g. on a double tap.
+        const claimed = await tx.order.updateMany({
+          where: { id: order.id, status: OrderStatus.PENDING_PAYMENT },
+          data: {
+            status: OrderStatus.PAID,
+            paymentProvider: PaymentProvider.COD,
+            paymentReference: reference,
+          },
+        });
+        if (claimed.count === 0) {
+          throw new BadRequestException("This order is not awaiting payment");
+        }
+        await tx.payment.create({
+          data: {
+            orderId: order.id,
+            provider: PaymentProvider.COD,
+            providerReference: reference,
+            amount,
+            currency: order.currency,
+            status: PaymentStatus.SUCCESSFUL,
+          },
+        });
+        await tx.vendorOrder.updateMany({
+          where: { orderId: order.id },
+          data: { status: VendorOrderStatus.ACCEPTED },
+        });
       },
-    });
-
-    // Array-form $transaction (not the interactive callback form) — sent as
-    // one batch to the query engine rather than held open across awaited
-    // app code, so it isn't subject to the interactive-transaction timeout
-    // that the checkout() transaction needed hardening against.
-    await this.prisma.$transaction([
-      this.prisma.order.update({
-        where: { id: order.id },
-        data: {
-          status: OrderStatus.PAID,
-          paymentProvider: PaymentProvider.COD,
-          paymentReference: reference,
-        },
-      }),
-      this.prisma.vendorOrder.updateMany({
-        where: { orderId: order.id },
-        data: { status: VendorOrderStatus.ACCEPTED },
-      }),
-    ]);
+      { maxWait: 10000, timeout: 15000 },
+    );
 
     // Best-effort, same as the gateway path in markPaymentResult().
     await this.creditReferralBonusIfFirstOrder(order.id).catch((error) =>
@@ -183,11 +201,19 @@ export class PaymentsService {
 
   async handleFlutterwaveWebhook(
     rawBody: Buffer,
-    signature: string | undefined,
+    headers: { signature?: string; secretHash?: string },
     body: FlutterwaveWebhookBody,
   ) {
-    if (!this.flutterwave.verifyWebhookSignature(rawBody, signature)) {
+    if (!this.flutterwave.verifyWebhook(rawBody, headers)) {
       throw new UnauthorizedException("Invalid Flutterwave webhook signature");
+    }
+
+    // Flutterwave has one webhook URL per account, so vendor payout results
+    // arrive here too.
+    if (body.event === "transfer.completed") {
+      return this.walletsService.applyTransferResult(
+        body as FlutterwaveTransferWebhookPayload,
+      );
     }
 
     const txRef = body.data?.tx_ref;
@@ -195,16 +221,42 @@ export class PaymentsService {
       return { received: true };
     }
 
+    await this.applyFlutterwaveResult(txRef, body);
+
+    return { received: true };
+  }
+
+  private async applyFlutterwaveResult(txRef: string, rawPayload: unknown) {
     const verification = await this.flutterwave.verifyByReference(txRef);
     await this.markPaymentResult(
       txRef,
-      verification.status === "successful",
+      verification.status === "successful" || verification.status === "failed"
+        ? verification.status
+        : "pending",
       verification.amount,
       verification.currency,
-      body,
+      rawPayload,
     );
+  }
 
-    return { received: true };
+  /**
+   * Asks Flutterwave for a payment's result directly, so an order is still
+   * confirmed when its webhook is late or never arrives. Never throws: the
+   * callers are a landing page and a status check.
+   */
+  async reconcile(reference: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { providerReference: reference },
+    });
+    if (
+      payment?.provider !== PaymentProvider.FLUTTERWAVE ||
+      payment.status === PaymentStatus.SUCCESSFUL
+    ) {
+      return;
+    }
+    await this.applyFlutterwaveResult(reference, { source: "reconcile" }).catch(
+      (error) => this.logger.warn(`Could not reconcile ${reference}: ${error}`),
+    );
   }
 
   async handleOpayWebhook(body: OpayWebhookBody) {
@@ -213,10 +265,15 @@ export class PaymentsService {
     }
 
     const reference = body.payload.reference;
-    const isSuccessful = body.payload.status === "SUCCESS";
+    const outcome: PaymentOutcome =
+      body.payload.status === "SUCCESS"
+        ? "successful"
+        : ["FAIL", "CLOSE"].includes(body.payload.status)
+          ? "failed"
+          : "pending";
     await this.markPaymentResult(
       reference,
-      isSuccessful,
+      outcome,
       Number(body.payload.amount) / 100,
       body.payload.currency,
       body,
@@ -227,7 +284,7 @@ export class PaymentsService {
 
   private async markPaymentResult(
     providerReference: string,
-    successful: boolean,
+    outcome: PaymentOutcome,
     amount: number,
     currency: string,
     rawPayload: unknown,
@@ -241,47 +298,65 @@ export class PaymentsService {
       );
       return;
     }
-    if (payment.status === PaymentStatus.SUCCESSFUL) {
+    if (outcome === "pending" || payment.status === PaymentStatus.SUCCESSFUL) {
       return; // idempotent: already processed
     }
 
     const amountMatches = Math.abs(Number(payment.amount) - amount) < 0.01;
     const currencyMatches = payment.currency === currency;
 
-    if (!successful || !amountMatches || !currencyMatches) {
-      await this.prisma.payment.update({
-        where: { id: payment.id },
+    if (outcome === "failed" || !amountMatches || !currencyMatches) {
+      if (outcome === "successful") {
+        this.logger.error(
+          `Payment ${providerReference} succeeded for ${amount} ${currency}, expected ${payment.amount.toString()} ${payment.currency}`,
+        );
+      }
+      // Only this attempt failed. The order stays PENDING_PAYMENT so the
+      // buyer can try again, and one already paid another way is untouched.
+      await this.prisma.payment.updateMany({
+        where: { id: payment.id, status: { not: PaymentStatus.SUCCESSFUL } },
         data: {
           status: PaymentStatus.FAILED,
           rawWebhookPayload: rawPayload as Prisma.InputJsonValue,
         },
       });
-      await this.prisma.order.update({
-        where: { id: payment.orderId },
-        data: { status: OrderStatus.FAILED },
-      });
       return;
     }
 
-    // Array-form $transaction, same note as initiateCod() above — not
-    // subject to the interactive-transaction timeout.
-    await this.prisma.$transaction([
-      this.prisma.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: PaymentStatus.SUCCESSFUL,
-          rawWebhookPayload: rawPayload as Prisma.InputJsonValue,
-        },
-      }),
-      this.prisma.order.update({
-        where: { id: payment.orderId },
-        data: { status: OrderStatus.PAID },
-      }),
-      this.prisma.vendorOrder.updateMany({
-        where: { orderId: payment.orderId },
-        data: { status: VendorOrderStatus.ACCEPTED },
-      }),
-    ]);
+    // Each step only applies from the state it expects, so the same result
+    // arriving twice (webhook + reconcile, or a gateway retry) counts once.
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        const claimed = await tx.payment.updateMany({
+          where: { id: payment.id, status: { not: PaymentStatus.SUCCESSFUL } },
+          data: {
+            status: PaymentStatus.SUCCESSFUL,
+            rawWebhookPayload: rawPayload as Prisma.InputJsonValue,
+          },
+        });
+        if (claimed.count === 0) return "already-processed";
+        const paid = await tx.order.updateMany({
+          where: {
+            id: payment.orderId,
+            status: { in: [OrderStatus.PENDING_PAYMENT, OrderStatus.FAILED] },
+          },
+          data: { status: OrderStatus.PAID },
+        });
+        if (paid.count === 0) return "paid-twice";
+        await tx.vendorOrder.updateMany({
+          where: { orderId: payment.orderId, status: VendorOrderStatus.PENDING },
+          data: { status: VendorOrderStatus.ACCEPTED },
+        });
+        return "confirmed";
+      },
+      { maxWait: 10000, timeout: 15000 },
+    );
+    if (result === "paid-twice") {
+      this.logger.error(
+        `Order ${payment.orderId} was already paid; payment ${providerReference} needs a refund`,
+      );
+    }
+    if (result !== "confirmed") return;
 
     // Best-effort, outside the transaction above: a failure here shouldn't
     // fail the payment webhook response the provider is waiting on.
@@ -351,7 +426,7 @@ export class PaymentsService {
     const itemRowsHtml = items
       .map(
         (item) => `<tr>
-          <td style="padding:6px 0;">${item.title}</td>
+          <td style="padding:6px 0;">${escapeHtml(item.title)}</td>
           <td style="padding:6px 0;text-align:center;">${item.quantity}</td>
           <td style="padding:6px 0;text-align:right;">${money(Number(item.price) * item.quantity)}</td>
         </tr>`,
@@ -375,7 +450,7 @@ export class PaymentsService {
         `— Ikaystores`,
       html:
         `<div style="font-family:sans-serif;max-width:480px;margin:0 auto;">` +
-        `<p>Hi ${order.buyer.firstName},</p>` +
+        `<p>Hi ${escapeHtml(order.buyer.firstName)},</p>` +
         `<p>${buyerMessage}</p>` +
         `<h3 style="margin-bottom:4px;">Receipt — Order #${orderNumber}</h3>` +
         `<p style="color:#666;font-size:13px;margin-top:0;">${orderDate} &middot; Paid via ${order.paymentProvider ?? "N/A"}</p>` +
@@ -388,7 +463,7 @@ export class PaymentsService {
         `<tr><td>Delivery fee</td><td style="text-align:right;">${money(Number(order.deliveryFee))}</td></tr>` +
         `<tr><td style="font-weight:bold;padding-top:6px;">Total</td><td style="text-align:right;font-weight:bold;padding-top:6px;">${amount}</td></tr>` +
         `</table>` +
-        `<p style="margin-top:16px;"><strong>Delivering to:</strong><br/>${order.address.label} — ${order.address.line1}, ${order.address.city}, ${order.address.state}</p>` +
+        `<p style="margin-top:16px;"><strong>Delivering to:</strong><br/>${escapeHtml(`${order.address.label} — ${order.address.line1}, ${order.address.city}, ${order.address.state}`)}</p>` +
         `<p>— Ikaystores</p>` +
         `</div>`,
     });
@@ -426,28 +501,11 @@ export class PaymentsService {
       return;
     }
 
-    const referrerId = order.buyer.referredById;
-    const wallet = await this.prisma.wallet.upsert({
-      where: { buyerId: referrerId },
-      create: { buyerId: referrerId },
-      update: {},
-    });
-    const balanceAfter = Number(wallet.balance) + bonusAmount;
-    await this.prisma.$transaction([
-      this.prisma.wallet.update({
-        where: { id: wallet.id },
-        data: { balance: balanceAfter },
-      }),
-      this.prisma.walletTransaction.create({
-        data: {
-          walletId: wallet.id,
-          type: WalletTransactionType.CREDIT,
-          amount: bonusAmount,
-          balanceAfter,
-          description: `Referral bonus — ${order.buyer.firstName} ${order.buyer.lastName}'s first order`,
-        },
-      }),
-    ]);
+    await this.walletsService.creditBuyerWallet(
+      order.buyer.referredById,
+      bonusAmount,
+      `Referral bonus — ${order.buyer.firstName} ${order.buyer.lastName}'s first order`,
+    );
   }
 
   async verifyByReference(userId: string, reference: string) {
@@ -458,6 +516,14 @@ export class PaymentsService {
     if (!payment || payment.order.buyerId !== userId) {
       throw new NotFoundException("Payment not found");
     }
-    return { status: payment.status, orderStatus: payment.order.status };
+    if (payment.status === PaymentStatus.SUCCESSFUL) {
+      return { status: payment.status, orderStatus: payment.order.status };
+    }
+    await this.reconcile(reference);
+    const latest = await this.prisma.payment.findUniqueOrThrow({
+      where: { id: payment.id },
+      include: { order: true },
+    });
+    return { status: latest.status, orderStatus: latest.order.status };
   }
 }
