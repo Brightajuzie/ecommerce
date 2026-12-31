@@ -116,13 +116,13 @@ export class WalletsController {
   @Post("webhook/flutterwave-transfer")
   handleTransferWebhook(
     @Req() req: Request & { rawBody?: Buffer },
-    @Headers("verif-hash") legacyHash: string | undefined,
+    @Headers("verif-hash") secretHash: string | undefined,
     @Headers("flutterwave-signature") signature: string | undefined,
     @Body() body: FlutterwaveTransferWebhookPayload,
   ) {
     return this.walletsService.handleTransferWebhook(
       req.rawBody ?? Buffer.from(JSON.stringify(body)),
-      signature ?? legacyHash,
+      { signature, secretHash },
       body,
     );
   }

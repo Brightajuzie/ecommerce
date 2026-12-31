@@ -81,3 +81,14 @@ export class CreateProductDto {
   @IsString()
   sku?: string;
 }
+
+// Kept off CreateProductDto because UpdateProductDto is derived from that one,
+// and a product must not move to another shop through an edit.
+export class CreateProductRequestDto extends CreateProductDto {
+  @ApiPropertyOptional({
+    description: "Admins only, and required for them: whose shop it is for",
+  })
+  @IsOptional()
+  @IsUUID()
+  vendorId?: string;
+}

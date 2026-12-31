@@ -147,7 +147,7 @@ export class FlutterwaveService {
 
       const data = response.data?.data;
       return {
-        status: data?.status ?? "failed",
+        status: data?.status ?? "pending",
         amount: data?.amount ?? 0,
         currency: data?.currency ?? "",
         txRef: data?.tx_ref ?? txRef,
@@ -264,14 +264,34 @@ export class FlutterwaveService {
   }
 
   /**
-   * Verifies the `flutterwave-signature` webhook header: HMAC-SHA256 over the
-   * raw request body, base64-encoded, keyed with the configured webhook hash.
+   * Checks that a webhook really came from Flutterwave. The v3 API (the one
+   * this app uses) sends the secret hash itself in `verif-hash`; v4 sends
+   * `flutterwave-signature`, a base64 HMAC-SHA256 of the raw body keyed with
+   * that same hash. Either is accepted, each checked its own way.
    */
-  verifyWebhookSignature(
+  verifyWebhook(
     rawBody: Buffer | string,
-    signatureHeader: string | undefined,
+    headers: { signature?: string; secretHash?: string },
   ): boolean {
-    if (!signatureHeader || !this.webhookSecret) {
+    if (headers.signature) {
+      return this.verifyWebhookSignature(rawBody, headers.signature);
+    }
+    if (!headers.secretHash || !this.webhookSecret) {
+      return false;
+    }
+    const expected = Buffer.from(this.webhookSecret);
+    const received = Buffer.from(headers.secretHash);
+    return (
+      expected.length === received.length &&
+      crypto.timingSafeEqual(expected, received)
+    );
+  }
+
+  private verifyWebhookSignature(
+    rawBody: Buffer | string,
+    signatureHeader: string,
+  ): boolean {
+    if (!this.webhookSecret) {
       return false;
     }
     const expected = crypto

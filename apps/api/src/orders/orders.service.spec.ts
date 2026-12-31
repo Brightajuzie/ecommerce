@@ -106,9 +106,10 @@ describe("OrdersService.checkout", () => {
             title: "Widget",
             stock: 2,
             approvalStatus: "APPROVED",
+            status: "ACTIVE",
             vendorId: "v1",
             currency: "NGN",
-            vendor: { commissionRate: 10 },
+            vendor: { commissionRate: 10, status: "APPROVED" },
           },
         },
       ],
@@ -136,9 +137,10 @@ describe("OrdersService.checkout", () => {
             title: "Widget A",
             stock: 10,
             approvalStatus: "APPROVED",
+            status: "ACTIVE",
             vendorId: "vendor-A",
             currency: "NGN",
-            vendor: { commissionRate: 10 },
+            vendor: { commissionRate: 10, status: "APPROVED" },
           },
         },
         {
@@ -150,9 +152,10 @@ describe("OrdersService.checkout", () => {
             title: "Widget B",
             stock: 10,
             approvalStatus: "APPROVED",
+            status: "ACTIVE",
             vendorId: "vendor-B",
             currency: "NGN",
-            vendor: { commissionRate: 20 },
+            vendor: { commissionRate: 20, status: "APPROVED" },
           },
         },
       ],
@@ -224,9 +227,10 @@ describe("OrdersService.checkout", () => {
             title: "Widget",
             stock: 10,
             approvalStatus: "APPROVED",
+            status: "ACTIVE",
             vendorId: "vendor-A",
             currency: "NGN",
-            vendor: { commissionRate: 10 },
+            vendor: { commissionRate: 10, status: "APPROVED" },
           },
         },
       ],
@@ -271,9 +275,10 @@ describe("OrdersService.checkout", () => {
             title: "Last One",
             stock: 1,
             approvalStatus: "APPROVED",
+            status: "ACTIVE",
             vendorId: "vendor-A",
             currency: "NGN",
-            vendor: { commissionRate: 10 },
+            vendor: { commissionRate: 10, status: "APPROVED" },
           },
         },
       ],
@@ -292,4 +297,29 @@ describe("OrdersService.checkout", () => {
       service.checkout("buyer-1", { addressId: "addr-1" }),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
+
+  it.each(["DELIVERED", "CANCELLED"])(
+    "never reopens a %s vendor order, so it can't be paid out twice",
+    async (status) => {
+      const updateMany = jest.fn();
+      service = new OrdersService(
+        {
+          vendorProfile: { findUnique: () => Promise.resolve({ id: "v1" }) },
+          vendorOrder: {
+            findUnique: () =>
+              Promise.resolve({ id: "vo1", vendorId: "v1", status }),
+            updateMany,
+          },
+        } as unknown as PrismaService,
+        paymentSettingsService as unknown as PaymentSettingsService,
+        walletsService,
+      );
+      for (const next of ["ACCEPTED", "SHIPPED", "DELIVERED"] as const) {
+        await expect(
+          service.updateVendorOrderStatus("u1", "vo1", { status: next }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
+      expect(updateMany).not.toHaveBeenCalled();
+    },
+  );
 });

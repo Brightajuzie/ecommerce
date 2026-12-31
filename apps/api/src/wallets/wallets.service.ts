@@ -78,6 +78,48 @@ export class WalletsService {
   }
 
   /**
+   * The only place a balance changes. Uses the database's own add/subtract
+   * rather than writing back a number read earlier, so two changes at the
+   * same moment can't overwrite each other, and a debit can't go below zero.
+   */
+  private async moveMoney(
+    tx: Prisma.TransactionClient,
+    walletId: string,
+    type: WalletTransactionType,
+    amount: number,
+    description: string,
+    links: { vendorOrderId?: string; withdrawalRequestId?: string } = {},
+  ) {
+    if (type === WalletTransactionType.DEBIT) {
+      const { count } = await tx.wallet.updateMany({
+        where: { id: walletId, balance: { gte: amount } },
+        data: { balance: { decrement: amount } },
+      });
+      if (count === 0) {
+        throw new BadRequestException("Invalid withdrawal amount");
+      }
+    } else {
+      await tx.wallet.update({
+        where: { id: walletId },
+        data: { balance: { increment: amount } },
+      });
+    }
+    const { balance } = await tx.wallet.findUniqueOrThrow({
+      where: { id: walletId },
+    });
+    await tx.walletTransaction.create({
+      data: {
+        walletId,
+        type,
+        amount,
+        balanceAfter: balance,
+        description,
+        ...links,
+      },
+    });
+  }
+
+  /**
    * Credits a vendor's wallet — called from OrdersService within its own
    * transaction when a VendorOrder is marked DELIVERED, so the credit and
    * the status flip commit atomically together. Not exposed via HTTP.
@@ -89,25 +131,17 @@ export class WalletsService {
     description: string,
     vendorOrderId: string,
   ) {
-    let wallet = await tx.wallet.findUnique({ where: { vendorId } });
-    if (!wallet) {
-      wallet = await tx.wallet.create({ data: { vendorId } });
-    }
-    const balanceAfter = Number(wallet.balance) + amount;
-    await tx.wallet.update({
-      where: { id: wallet.id },
-      data: { balance: balanceAfter },
-    });
-    await tx.walletTransaction.create({
-      data: {
-        walletId: wallet.id,
-        type: WalletTransactionType.CREDIT,
-        amount,
-        balanceAfter,
-        description,
-        vendorOrderId,
-      },
-    });
+    const wallet =
+      (await tx.wallet.findUnique({ where: { vendorId } })) ??
+      (await tx.wallet.create({ data: { vendorId } }));
+    await this.moveMoney(
+      tx,
+      wallet.id,
+      WalletTransactionType.CREDIT,
+      amount,
+      description,
+      { vendorOrderId },
+    );
   }
 
   /** Platform-wallet counterpart of creditVendorWallet — same transaction. */
@@ -117,50 +151,42 @@ export class WalletsService {
     description: string,
     vendorOrderId: string,
   ) {
-    let wallet = await tx.wallet.findFirst({ where: { vendorId: null, buyerId: null } });
-    if (!wallet) {
-      wallet = await tx.wallet.create({ data: { vendorId: null, buyerId: null } });
-    }
-    const balanceAfter = Number(wallet.balance) + amount;
-    await tx.wallet.update({
-      where: { id: wallet.id },
-      data: { balance: balanceAfter },
-    });
-    await tx.walletTransaction.create({
-      data: {
-        walletId: wallet.id,
-        type: WalletTransactionType.CREDIT,
-        amount,
-        balanceAfter,
-        description,
-        vendorOrderId,
-      },
-    });
+    const wallet =
+      (await tx.wallet.findFirst({
+        where: { vendorId: null, buyerId: null },
+      })) ??
+      (await tx.wallet.create({ data: { vendorId: null, buyerId: null } }));
+    await this.moveMoney(
+      tx,
+      wallet.id,
+      WalletTransactionType.CREDIT,
+      amount,
+      description,
+      { vendorOrderId },
+    );
   }
 
   /**
    * Credits a referral bonus to the referrer's buyer wallet — called from
-   * PaymentsService.markPaymentResult after the payment/order transaction
-   * has already committed, in its own try/catch (a failure here shouldn't
-   * fail the payment webhook response). Not passed a `tx` client since it
-   * runs outside that transaction.
+   * PaymentsService after the payment/order transaction has already
+   * committed, in its own try/catch (a failure here shouldn't fail the
+   * payment webhook response).
    */
-  async creditBuyerWallet(buyerId: string, amount: number, description: string) {
+  async creditBuyerWallet(
+    buyerId: string,
+    amount: number,
+    description: string,
+  ) {
     const wallet = await this.getOrCreateBuyerWallet(buyerId);
-    const balanceAfter = Number(wallet.balance) + amount;
-    await this.prisma.wallet.update({
-      where: { id: wallet.id },
-      data: { balance: balanceAfter },
-    });
-    await this.prisma.walletTransaction.create({
-      data: {
-        walletId: wallet.id,
-        type: WalletTransactionType.CREDIT,
+    await this.prisma.$transaction((tx) =>
+      this.moveMoney(
+        tx,
+        wallet.id,
+        WalletTransactionType.CREDIT,
         amount,
-        balanceAfter,
         description,
-      },
-    });
+      ),
+    );
   }
 
   async getMyBuyerWallet(userId: string) {
@@ -212,21 +238,14 @@ export class WalletsService {
         data: { walletId: wallet.id, vendorId: vendorProfile.id, amount },
       });
 
-      const balanceAfter = Number(wallet.balance) - amount;
-      await tx.wallet.update({
-        where: { id: wallet.id },
-        data: { balance: balanceAfter },
-      });
-      await tx.walletTransaction.create({
-        data: {
-          walletId: wallet.id,
-          type: WalletTransactionType.DEBIT,
-          amount,
-          balanceAfter,
-          description: "Withdrawal requested",
-          withdrawalRequestId: withdrawalRequest.id,
-        },
-      });
+      await this.moveMoney(
+        tx,
+        wallet.id,
+        WalletTransactionType.DEBIT,
+        amount,
+        "Withdrawal requested",
+        { withdrawalRequestId: withdrawalRequest.id },
+      );
 
       return withdrawalRequest;
     });
@@ -249,7 +268,7 @@ export class WalletsService {
   }
 
   async approveWithdrawal(id: string, adminUserId: string) {
-    let request = await this.prisma.withdrawalRequest.findUnique({
+    const request = await this.prisma.withdrawalRequest.findUnique({
       where: { id },
       include: { vendor: true },
     });
@@ -266,18 +285,23 @@ export class WalletsService {
     }
 
     if (request.status === WithdrawalStatus.PENDING) {
-      request = await this.prisma.withdrawalRequest.update({
-        where: { id },
+      const claimed = await this.prisma.withdrawalRequest.updateMany({
+        where: { id, status: WithdrawalStatus.PENDING },
         data: {
           status: WithdrawalStatus.APPROVED,
           reviewedAt: new Date(),
           reviewedBy: adminUserId,
         },
-        include: { vendor: true },
       });
+      // Someone else decided on it in the meantime, possibly rejecting it.
+      if (claimed.count === 0) {
+        throw new BadRequestException(
+          "This withdrawal request has already been processed",
+        );
+      }
     }
 
-    const payoutAccount = request.vendor!.payoutAccount as unknown as PayoutAccount | null;
+    const payoutAccount = request.vendor.payoutAccount as unknown as PayoutAccount | null;
     if (!payoutAccount) {
       throw new BadRequestException(
         "Vendor has no payout account configured",
@@ -293,7 +317,7 @@ export class WalletsService {
       "NGN",
       payoutAccount.bankCode,
       payoutAccount.accountNumber,
-      `Vendor payout - ${request.vendor!.businessName}`,
+      `Vendor payout - ${request.vendor.businessName}`,
     );
 
     return this.prisma.withdrawalRequest.update({
@@ -316,28 +340,9 @@ export class WalletsService {
     }
 
     return this.prisma.$transaction(async (tx) => {
-      const wallet = await tx.wallet.findUniqueOrThrow({
-        where: { id: request.walletId },
-      });
-      const balanceAfter = Number(wallet.balance) + Number(request.amount);
-
-      await tx.wallet.update({
-        where: { id: wallet.id },
-        data: { balance: balanceAfter },
-      });
-      await tx.walletTransaction.create({
-        data: {
-          walletId: wallet.id,
-          type: WalletTransactionType.CREDIT,
-          amount: request.amount,
-          balanceAfter,
-          description: "Withdrawal rejected — reversed",
-          withdrawalRequestId: request.id,
-        },
-      });
-
-      return tx.withdrawalRequest.update({
-        where: { id },
+      // Claimed first, so it can't be refunded twice or refunded and paid.
+      const claimed = await tx.withdrawalRequest.updateMany({
+        where: { id, status: WithdrawalStatus.PENDING },
         data: {
           status: WithdrawalStatus.REJECTED,
           reviewedAt: new Date(),
@@ -345,6 +350,20 @@ export class WalletsService {
           failureReason: reason,
         },
       });
+      if (claimed.count === 0) {
+        throw new BadRequestException(
+          "Only pending withdrawal requests can be rejected",
+        );
+      }
+      await this.moveMoney(
+        tx,
+        request.walletId,
+        WalletTransactionType.CREDIT,
+        Number(request.amount),
+        "Withdrawal rejected — reversed",
+        { withdrawalRequestId: request.id },
+      );
+      return tx.withdrawalRequest.findUniqueOrThrow({ where: { id } });
     });
   }
 
@@ -385,21 +404,14 @@ export class WalletsService {
               reviewedBy: adminUserId,
             },
           });
-          const balanceAfter = Number(wallet.balance) - amount;
-          await tx.wallet.update({
-            where: { id: wallet.id },
-            data: { balance: balanceAfter },
-          });
-          await tx.walletTransaction.create({
-            data: {
-              walletId: wallet.id,
-              type: WalletTransactionType.DEBIT,
-              amount,
-              balanceAfter,
-              description: "Platform wallet withdrawal",
-              withdrawalRequestId: withdrawalRequest.id,
-            },
-          });
+          await this.moveMoney(
+            tx,
+            wallet.id,
+            WalletTransactionType.DEBIT,
+            amount,
+            "Platform wallet withdrawal",
+            { withdrawalRequestId: withdrawalRequest.id },
+          );
           return withdrawalRequest;
         });
       })());
@@ -421,13 +433,18 @@ export class WalletsService {
 
   async handleTransferWebhook(
     rawBody: Buffer,
-    signature: string | undefined,
+    headers: { signature?: string; secretHash?: string },
     payload: FlutterwaveTransferWebhookPayload,
   ) {
-    if (!this.flutterwaveService.verifyWebhookSignature(rawBody, signature)) {
+    if (!this.flutterwaveService.verifyWebhook(rawBody, headers)) {
       throw new UnauthorizedException("Invalid Flutterwave webhook signature");
     }
 
+    return this.applyTransferResult(payload);
+  }
+
+  /** The caller has already checked the webhook is genuine. */
+  async applyTransferResult(payload: FlutterwaveTransferWebhookPayload) {
     const transferId = payload.data?.id;
     if (transferId === undefined) {
       return { received: true };
@@ -444,43 +461,39 @@ export class WalletsService {
       return { received: true };
     }
 
-    const successful = payload.data?.status === "SUCCESSFUL";
-    if (successful) {
-      await this.prisma.withdrawalRequest.update({
-        where: { id: request.id },
+    const status = payload.data?.status;
+    if (status === "SUCCESSFUL") {
+      await this.prisma.withdrawalRequest.updateMany({
+        where: { id: request.id, status: WithdrawalStatus.PROCESSING },
         data: { status: WithdrawalStatus.PAID, paidAt: new Date() },
       });
       return { received: true };
     }
 
+    // Anything else (e.g. still pending) isn't final. Refunding now could pay
+    // the vendor twice if the transfer then goes through.
+    if (status !== "FAILED") {
+      return { received: true };
+    }
+
     // Failed transfer — the money never left, so reverse the debit.
     await this.prisma.$transaction(async (tx) => {
-      const wallet = await tx.wallet.findUniqueOrThrow({
-        where: { id: request.walletId },
-      });
-      const balanceAfter = Number(wallet.balance) + Number(request.amount);
-
-      await tx.wallet.update({
-        where: { id: wallet.id },
-        data: { balance: balanceAfter },
-      });
-      await tx.walletTransaction.create({
-        data: {
-          walletId: wallet.id,
-          type: WalletTransactionType.CREDIT,
-          amount: request.amount,
-          balanceAfter,
-          description: "Transfer failed — reversed",
-          withdrawalRequestId: request.id,
-        },
-      });
-      await tx.withdrawalRequest.update({
-        where: { id: request.id },
+      const claimed = await tx.withdrawalRequest.updateMany({
+        where: { id: request.id, status: WithdrawalStatus.PROCESSING },
         data: {
           status: WithdrawalStatus.FAILED,
           failureReason: payload.data?.complete_message ?? "Transfer failed",
         },
       });
+      if (claimed.count === 0) return;
+      await this.moveMoney(
+        tx,
+        request.walletId,
+        WalletTransactionType.CREDIT,
+        Number(request.amount),
+        "Transfer failed — reversed",
+        { withdrawalRequestId: request.id },
+      );
     });
 
     return { received: true };

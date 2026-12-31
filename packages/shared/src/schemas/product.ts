@@ -19,7 +19,8 @@ export const createProductSchema = z.object({
   brand: z.string().max(100).optional(),
   sku: z.string().max(100).optional(),
 });
-export type CreateProductInput = z.infer<typeof createProductSchema>;
+// vendorId: admins only, whose shop the product is for.
+export type CreateProductInput = z.infer<typeof createProductSchema> & { vendorId?: string };
 
 export const updateProductSchema = createProductSchema.partial();
 export type UpdateProductInput = z.infer<typeof updateProductSchema>;

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -7,7 +8,9 @@ import {
 import {
   Prisma,
   ProductApprovalStatus,
+  ProductStatus,
   VendorOrderStatus,
+  VendorStatus,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { PaymentSettingsService } from "../payment-settings/payment-settings.service";
@@ -34,6 +37,16 @@ const ADMIN_ORDER_INCLUDE = {
 } satisfies Prisma.OrderInclude;
 
 export type AdminOrder = Prisma.OrderGetPayload<{ include: typeof ADMIN_ORDER_INCLUDE }>;
+
+// Forward only. DELIVERED and CANCELLED are final: reopening a delivered
+// order would let it be delivered, and paid out, a second time.
+const NEXT_STATUSES: Record<VendorOrderStatus, VendorOrderStatus[]> = {
+  PENDING: [],
+  ACCEPTED: ["SHIPPED", "DELIVERED", "CANCELLED"],
+  SHIPPED: ["DELIVERED", "CANCELLED"],
+  DELIVERED: [],
+  CANCELLED: [],
+};
 
 @Injectable()
 export class OrdersService {
@@ -63,9 +76,14 @@ export class OrdersService {
     }
 
     for (const item of cart.items) {
-      // Approval can be withdrawn (or an edit sent back for review) after the
-      // product was already added to someone's cart.
-      if (item.product.approvalStatus !== ProductApprovalStatus.APPROVED) {
+      // Any of these can change after the product was added to a cart: the
+      // vendor archives it, an edit goes back for review, or the vendor is
+      // suspended.
+      if (
+        item.product.status !== ProductStatus.ACTIVE ||
+        item.product.approvalStatus !== ProductApprovalStatus.APPROVED ||
+        item.product.vendor.status !== VendorStatus.APPROVED
+      ) {
         throw new BadRequestException(
           `"${item.product.title}" is not available right now. Remove it from your cart to continue.`,
         );
@@ -106,7 +124,6 @@ export class OrdersService {
 
     const paymentSettings = await this.paymentSettingsService.get();
     const companySharePercent = Number(paymentSettings.companySharePercent);
-    const developerSharePercent = Number(paymentSettings.developerSharePercent);
     const superAdminFeePercent = Number(paymentSettings.superAdminFeePercent);
 
     const order = await this.prisma.$transaction(
@@ -271,43 +288,50 @@ export class OrdersService {
       );
     }
 
-    // Wallets are credited on delivery, not on payment — there's no
-    // refund/dispute system yet, so this is the safest point to treat the
-    // money as actually owed. Guarded by the status check above (PENDING
-    // rejected) and the transition check below (no double-crediting).
-    const isNewlyDelivered =
-      dto.status === VendorOrderStatus.DELIVERED &&
-      vendorOrder.status !== VendorOrderStatus.DELIVERED;
-
-    if (!isNewlyDelivered) {
-      return this.prisma.vendorOrder.update({
-        where: { id: vendorOrderId },
-        data: { status: dto.status },
-      });
+    if (!NEXT_STATUSES[vendorOrder.status].includes(dto.status)) {
+      throw new BadRequestException(
+        `An order that is ${vendorOrder.status} can't be changed to ${dto.status}`,
+      );
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const updated = await tx.vendorOrder.update({
-        where: { id: vendorOrderId },
-        data: { status: dto.status },
-      });
+    // Wallets are credited on delivery, not on payment — there's no
+    // refund/dispute system yet, so this is the safest point to treat the
+    // money as actually owed. DELIVERED is final and the update only applies
+    // from the status read above, so an order can't be credited twice.
+    return this.prisma.$transaction(
+      async (tx) => {
+        const { count } = await tx.vendorOrder.updateMany({
+          where: { id: vendorOrderId, status: vendorOrder.status },
+          data: { status: dto.status },
+        });
+        if (count === 0) {
+          throw new ConflictException(
+            "This order was just updated. Refresh and try again.",
+          );
+        }
 
-      await this.walletsService.creditVendorWallet(
-        tx,
-        vendorOrder.vendorId,
-        Number(vendorOrder.vendorPayoutAmount),
-        `Order delivered (${vendorOrderId})`,
-        vendorOrderId,
-      );
-      await this.walletsService.creditPlatformWallet(
-        tx,
-        Number(vendorOrder.superAdminAmount),
-        `Super-admin fee (${vendorOrderId})`,
-        vendorOrderId,
-      );
+        if (dto.status === VendorOrderStatus.DELIVERED) {
+          await this.walletsService.creditVendorWallet(
+            tx,
+            vendorOrder.vendorId,
+            Number(vendorOrder.vendorPayoutAmount),
+            `Order delivered (${vendorOrderId})`,
+            vendorOrderId,
+          );
+          await this.walletsService.creditPlatformWallet(
+            tx,
+            Number(vendorOrder.superAdminAmount),
+            `Super-admin fee (${vendorOrderId})`,
+            vendorOrderId,
+          );
+        }
 
-      return updated;
-    }, { maxWait: 10000, timeout: 15000 });
+        return tx.vendorOrder.findUniqueOrThrow({
+          where: { id: vendorOrderId },
+        });
+      },
+      { maxWait: 10000, timeout: 15000 },
+    );
   }
 
   private buildAdminOrdersWhere(query: AdminOrdersQueryDto): Prisma.OrderWhereInput {

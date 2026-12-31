@@ -2,7 +2,7 @@ import * as crypto from "crypto";
 import type { ConfigService } from "@nestjs/config";
 import { FlutterwaveService } from "./flutterwave.service";
 
-describe("FlutterwaveService.verifyWebhookSignature", () => {
+describe("FlutterwaveService.verifyWebhook", () => {
   const webhookSecret = "test-webhook-secret";
 
   const makeService = () => {
@@ -25,7 +25,7 @@ describe("FlutterwaveService.verifyWebhookSignature", () => {
       .update(rawBody)
       .digest("base64");
 
-    expect(service.verifyWebhookSignature(rawBody, signature)).toBe(true);
+    expect(service.verifyWebhook(rawBody, { signature })).toBe(true);
   });
 
   it("rejects a tampered body", () => {
@@ -43,11 +43,29 @@ describe("FlutterwaveService.verifyWebhookSignature", () => {
       data: { tx_ref: "xyz" },
     });
 
-    expect(service.verifyWebhookSignature(tamperedBody, signature)).toBe(false);
+    expect(service.verifyWebhook(tamperedBody, { signature })).toBe(false);
   });
 
   it("rejects when no signature header is present", () => {
     const service = makeService();
-    expect(service.verifyWebhookSignature("{}", undefined)).toBe(false);
+    expect(service.verifyWebhook("{}", {})).toBe(false);
+  });
+
+  it("accepts the v3 verif-hash header only when it equals the secret", () => {
+    const service = makeService();
+    expect(service.verifyWebhook("{}", { secretHash: webhookSecret })).toBe(
+      true,
+    );
+    expect(service.verifyWebhook("{}", { secretHash: "wrong" })).toBe(false);
+  });
+
+  it("does not fall back to verif-hash when the signature is wrong", () => {
+    const service = makeService();
+    expect(
+      service.verifyWebhook("{}", {
+        signature: "wrong",
+        secretHash: webhookSecret,
+      }),
+    ).toBe(false);
   });
 });

@@ -14,7 +14,7 @@ import {
   VendorStatus,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { CreateProductDto } from "./dto/create-product.dto";
+import { CreateProductRequestDto } from "./dto/create-product.dto";
 import { UpdateProductDto } from "./dto/update-product.dto";
 import { ProductQueryDto } from "./dto/product-query.dto";
 import { AdminProductQueryDto } from "./dto/admin-product-query.dto";
@@ -78,6 +78,7 @@ export class ProductsService {
     const where: Prisma.ProductWhereInput = {
       status: ProductStatus.ACTIVE,
       approvalStatus: ProductApprovalStatus.APPROVED,
+      vendor: { status: VendorStatus.APPROVED },
       ...(query.categoryId ? { categoryId: query.categoryId } : {}),
       ...(query.vendorId ? { vendorId: query.vendorId } : {}),
       ...(query.minPrice || query.maxPrice
@@ -201,13 +202,45 @@ export class ProductsService {
     return { data, page, pageSize, total };
   }
 
-  async create(userId: string, dto: CreateProductDto) {
+  async create(
+    userId: string,
+    dto: CreateProductRequestDto,
+    callerRole: UserRole = UserRole.VENDOR,
+  ) {
+    const { vendorId, ...data } = dto;
+    if (isAdminRole(callerRole)) {
+      return this.createForVendor(vendorId, data);
+    }
     const vendorProfile = await this.getVendorProfileOrThrow(userId);
     return this.prisma.product.create({
       data: {
-        ...dto,
+        ...data,
         vendorId: vendorProfile.id,
         approvalStatus: ProductApprovalStatus.PENDING,
+      },
+    });
+  }
+
+  // An admin listing a product on a shop's behalf. No separate approval: the
+  // person who would approve it is the one adding it.
+  private async createForVendor(
+    vendorId: string | undefined,
+    data: Omit<CreateProductRequestDto, "vendorId">,
+  ) {
+    if (!vendorId) {
+      throw new BadRequestException("Choose which shop this product is for");
+    }
+    const vendor = await this.prisma.vendorProfile.findUnique({
+      where: { id: vendorId },
+    });
+    if (vendor?.status !== VendorStatus.APPROVED) {
+      throw new BadRequestException("That shop can't list products right now");
+    }
+    return this.prisma.product.create({
+      data: {
+        ...data,
+        vendorId,
+        approvalStatus: ProductApprovalStatus.APPROVED,
       },
     });
   }
